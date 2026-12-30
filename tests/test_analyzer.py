@@ -3603,7 +3603,7 @@ def test_supplemental_amounts_are_read_like_other_amounts(tmp_path, separator, t
 
 @pytest.mark.parametrize('amount,shown', [
     (2450.5, '$2,451'), (2451.5, '$2,452'), (0.5, '$1'), (0.49, '$0'), (-0.4, '$0'),
-    (-2450.5, '$-2,451'), (2450.4999999999995, '$2,451'), (1234567.89, '$1,234,568')])
+    (-2450.5, '$-2,451'), (2450.4999999999995, '$2,451'), (5.98 / 12, '$0'), (2450.499, '$2,450'), (1234567.89, '$1,234,568')])
 def test_whole_amounts_round_halves_away_from_zero(amount, shown):
     from tally.report import format_currency
     assert format_currency(amount) == shown

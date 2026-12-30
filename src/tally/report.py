@@ -57,8 +57,8 @@ def format_currency(amount: float, currency_format: str = "${amount}") -> str:
     if not math.isfinite(amount):
         return currency_format.format(amount=amount)
     # Halves round away from zero, as in the HTML report (Python would make 2450.5 2,450).
-    # Going through cents first hides float noise such as 2450.4999999999995.
-    whole = math.floor(round(abs(amount), 2) + 0.5)
+    # Six decimals hide float noise such as 2450.4999999999995, but keep 0.498 below half.
+    whole = math.floor(round(abs(amount), 6) + 0.5)
     formatted_num = f"{-whole if amount < 0 else whole:,}"
     return currency_format.format(amount=formatted_num)
 

@@ -2380,7 +2380,7 @@ createApp({
         function formatCurrency(amount) {
             if (amount === undefined || amount === null) return currencyFormat.replace('{amount}', '0');
             // Same rounding as format_currency in report.py: halves away from zero
-            const rounded = Math.sign(amount) * Math.round(Math.round(Math.abs(amount) * 100) / 100);
+            const rounded = Math.sign(amount) * Math.round(Number(Math.abs(amount).toFixed(6)));
             const absFormatted = Math.abs(rounded).toLocaleString('en-US');
             const formatted = currencyFormat.replace('{amount}', absFormatted);
             if (rounded < 0) {

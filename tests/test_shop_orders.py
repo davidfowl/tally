@@ -152,7 +152,8 @@ def test_money_is_shown_in_the_configured_currency(budget):
         (['explain', 'MKTPLACE', '-vv'], '(1 txns, €2,451)'),
         (['discover'], 'Total: €1,050.50'),
         (['discover'], 'Total unknown: 1 transactions, €1,050.50'),
-        (['discover', '--format', 'csv'], '# €1,050.50 (1 txns)'),
+        # No thousands separator here: it would add a column
+        (['discover', '--format', 'csv'], ',CATEGORY,SUBCATEGORY  # €1050.50 (1 txns)'),
     ]:
         out = tally(budget, *args)
         assert expected in out

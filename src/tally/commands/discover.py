@@ -151,7 +151,9 @@ def cmd_discover(args):
         for raw_desc, stats in sorted_descs:
             pattern = suggest_pattern(raw_desc)
             merchant = suggest_merchant_name(raw_desc)
-            print(f"{pattern},{merchant},CATEGORY,SUBCATEGORY  # {money(stats['total'])} ({stats['count']} txns)")
+            # No thousands separator: an unquoted comma would add a column
+            total = currency_format.format(amount=f"{stats['total']:.2f}")
+            print(f"{pattern},{merchant},CATEGORY,SUBCATEGORY  # {total} ({stats['count']} txns)")
 
     elif args.format == 'json':
         import json
