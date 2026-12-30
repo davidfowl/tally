@@ -70,6 +70,18 @@ merchants_file: config/merchants.rules
 #     amount: 6000
 #     period: yearly
 
+# Worth a Look (optional) - what to list as unusual in the latest month.
+# large_charge uses the same names as budgets. Set a check to false to turn it off.
+# worth_a_look:
+#   large_charge:
+#     total: 500             # list every purchase of 500 or more
+#     Food: 200              # a lower limit for one category
+#   price_increase:
+#     percent: 20
+#     amount: 5
+#   new_merchant: false
+#   ignore: [Amazon]         # merchants, categories or tag:<name>
+
 # Warn when the same transaction shows up in more than one file, which happens
 # when statement exports overlap. Set to false to silence the check.
 # duplicate_check: true

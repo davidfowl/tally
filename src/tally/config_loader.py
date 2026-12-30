@@ -14,6 +14,7 @@ from .section_engine import load_sections, SectionParseError
 from .parsers import convert_amount, parse_amount
 from .path_utils import resolve_data_source_paths
 from .budgets import parse_budgets, BudgetConfigError
+from .worth_a_look import parse_worth_a_look, WorthALookConfigError
 
 
 def load_settings(config_dir, settings_file='settings.yaml'):
@@ -299,6 +300,14 @@ def load_config(config_dir, settings_file='settings.yaml'):
         config['_budgets'] = parse_budgets(config)
     except BudgetConfigError as e:
         config['_budget_error'] = str(e)
+
+    # What the "Worth a Look" list reports (optional).
+    config['_worth_a_look'] = None
+    config['_worth_a_look_error'] = None
+    try:
+        config['_worth_a_look'] = parse_worth_a_look(config)
+    except WorthALookConfigError as e:
+        config['_worth_a_look_error'] = str(e)
 
 
     # Load merchants file (optional - merchants_file in settings.yaml)

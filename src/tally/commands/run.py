@@ -73,11 +73,14 @@ def cmd_run(args):
 
     # A malformed budgets block is a config error, not something to skip past:
     # silently dropping targets during a budget review would be misleading.
-    if config.get('_budget_error'):
-        print(f"Error: Invalid 'budgets' in {args.settings}:", file=sys.stderr)
-        print(config['_budget_error'], file=sys.stderr)
-        print(f"\nRun 'tally diag --config {config_dir}' for more details.", file=sys.stderr)
-        sys.exit(1)
+    # The same goes for the settings of the Worth a Look list.
+    for block, error in (('budgets', config.get('_budget_error')),
+                         ('worth_a_look', config.get('_worth_a_look_error'))):
+        if error:
+            print(f"Error: Invalid '{block}' in {args.settings}:", file=sys.stderr)
+            print(error, file=sys.stderr)
+            print(f"\nRun 'tally diag --config {config_dir}' for more details.", file=sys.stderr)
+            sys.exit(1)
 
     # Get report title (new) or year (deprecated)
     title = config.get('title')
@@ -291,7 +294,11 @@ def cmd_run(args):
     # Budgets and anomalies. Anomaly detection works out whether the newest
     # month is only partially covered; the budget report needs that so a
     # mid-month review is not flattered by the partial month's low spend.
-    anomaly_report = detect_anomalies(stats, fmt=fmt_money)
+    anomaly_report = detect_anomalies(stats, config.get('_worth_a_look'), fmt=fmt_money)
+    for problem in anomaly_report.get('problems', []):
+        hint = f" Did you mean: {', '.join(problem['suggestions'])}?" if problem['suggestions'] else ''
+        print(f"Warning: '{problem['name']}' in worth_a_look.{problem['setting']} matched no transactions.{hint}",
+              file=sys.stderr)
     budget_report = build_budget_report(
         config, stats,
         latest_month_complete=anomaly_report.get('latest_month_complete', True),

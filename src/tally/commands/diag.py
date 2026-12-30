@@ -587,6 +587,37 @@ def cmd_diag(args):
         print("      tag:business: 400      # everything with a tag")
     print()
 
+    # Worth a Look settings
+    print("WORTH A LOOK")
+    print("-" * 70)
+    look = config.get('_worth_a_look') if config else None
+    look_error = config.get('_worth_a_look_error') if config else None
+    if look_error:
+        print(f"  {C.RED}✗{C.RESET}  Invalid 'worth_a_look' block in settings.yaml")
+        for line in look_error.splitlines():
+            print(f"     {line}")
+    elif look:
+        def in_words(value):
+            if value is False:
+                return 'off'
+            if isinstance(value, dict):
+                return ', '.join(f"{k} {in_words(v)}" for k, v in value.items())
+            return ', '.join(value) if isinstance(value, list) else f"{value:g}"
+
+        for name, value in look.describe().items():
+            if name == 'enabled':
+                print("Enabled" if value else "Disabled via 'worth_a_look: false' in settings.yaml")
+            elif name == 'large_charge' and look.large_scopes:
+                print(f"  {name}:")
+                for key, limit in value.items():
+                    print(f"    {key}: {in_words(limit)}")
+            elif value != []:
+                print(f"  {name}: {in_words(value)}")
+        if not config.get('worth_a_look'):
+            if look.enabled:
+                print("  These are the defaults. To change them, add worth_a_look to settings.yaml.")
+    print()
+
     # Duplicate detection
     print("DUPLICATE CHECK")
     print("-" * 70)
@@ -618,6 +649,7 @@ def cmd_diag(args):
                     for b in (budgets or [])
                 ],
             },
+            'worth_a_look': {**(look.describe() if look else {}), 'error': look_error},
             'duplicate_check': bool(config.get('duplicate_check', True)) if config else True,
             'rules': {
                 'user_rules_path': diag['user_rules_path'],

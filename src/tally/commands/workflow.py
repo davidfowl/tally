@@ -208,6 +208,13 @@ def cmd_workflow(args):
     print()
     print(f"    {C.DIM}Budgets show in every output format, and{C.RESET} {C.GREEN}tally up{C.RESET} {C.DIM}also flags")
     print(f"    price rises, new merchants and missing recurring charges.{C.RESET}")
+    print()
+    print(f"    {C.DIM}worth_a_look:             # choose what it flags")
+    print(f"      large_charge:")
+    print(f"        total: 500             # every purchase of 500 or more")
+    print(f"        Food: 200              # a limit for one category")
+    print(f"      new_merchant: false      # turn one check off")
+    print(f"      ignore: [Amazon]         # merchants, categories or tag:<name>{C.RESET}")
 
     section("Field Transforms")
     print(f"    {C.DIM}Strip payment processor prefixes before matching rules.{C.RESET}")

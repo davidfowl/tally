@@ -121,6 +121,42 @@ html_filename: spending_summary.html
 #     period: yearly
 
 # ---------------------------------------------------------------------------
+# Worth a Look (optional, on by default)
+# ---------------------------------------------------------------------------
+# What to list as unusual in the latest month. Leave out anything you don't want
+# to change. Set a check to false to turn it off, or 'worth_a_look: false' to
+# turn off the whole list. The values below, except under large_charge and
+# ignore, are the defaults.
+#
+# large_charge is your definition of a large purchase. Use the same names as in
+# budgets: total, a category, Category/Subcategory or tag:<name>. The most
+# specific one wins: tag, subcategory, category, total. Every purchase of that
+# amount or more is listed. Without a limit of yours, a purchase is large when it
+# is 3 times what that merchant usually costs, and at least 100.
+#
+# worth_a_look:
+#   large_charge:
+#     total: 500
+#     Food: 200
+#     tag:business: 1000
+#     Travel: false          # never list these as large
+#     Shopping:              # compared with what the merchant usually costs
+#       times: 3
+#       amount: 100
+#   price_increase:
+#     percent: 20
+#     amount: 5              # and at least this much more
+#   category_spike:
+#     times: 1.5             # compared with a usual month
+#     amount: 100            # and at least this much more
+#   new_merchant:
+#     amount: 25             # the least spent there
+#   missing_charge:
+#     days: 3                # days after the usual one
+#   ignore: [Amazon, Food/Groceries, 'tag:business']   # merchants, categories, tags
+#   max_findings: 12
+
+# ---------------------------------------------------------------------------
 # Duplicate detection (optional, on by default)
 # ---------------------------------------------------------------------------
 # Warns when the same date, amount and description appear in more than one
