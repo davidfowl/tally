@@ -257,12 +257,14 @@ def write_summary_file_vue(stats, filepath, year=None, currency_format="${amount
                     'merchants': merchants
                 }
 
-    # Calculate data through date (latest transaction date)
+    # Calculate data through date (latest transaction date, YYYY-MM-DD)
     latest_date = ''
     for data in by_merchant.values():
         for txn in data.get('transactions', []):
-            if txn.get('date', '') > latest_date:
-                latest_date = txn.get('date', '')
+            # 'date' is MM/DD, so the year has to come from 'month' (YYYY-MM)
+            month, day = txn.get('month', ''), txn.get('date', '')
+            if month and '/' in day:
+                latest_date = max(latest_date, f"{month}-{day.split('/')[1]}")
 
     # Build category view - group all merchants by category -> subcategory
     # This uses by_merchant (all merchants) so it's not filtered by views.rules

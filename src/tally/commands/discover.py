@@ -140,14 +140,14 @@ def cmd_discover(args):
         import json
         output = []
         for raw_desc, stats in sorted_descs:
-            pattern = suggest_pattern(raw_desc)
+            match_expr = suggest_match(raw_desc)
             merchant = suggest_merchant_name(raw_desc)
             # Add refund tag suggestion for negative amounts
             suggested_tags = ['refund'] if stats['has_negative'] else []
             output.append({
                 'raw_description': raw_desc,
                 'suggested_merchant': merchant,
-                'suggested_rule': suggest_merchants_rule(merchant, pattern, tags=suggested_tags),
+                'suggested_rule': suggest_merchants_rule(merchant, match_expr, tags=suggested_tags),
                 'suggested_tags': suggested_tags,
                 'has_negative': stats['has_negative'],
                 'count': stats['count'],
@@ -171,7 +171,7 @@ def cmd_discover(args):
         print()
 
         for i, (raw_desc, stats) in enumerate(sorted_descs, 1):
-            pattern = suggest_pattern(raw_desc)
+            match_expr = suggest_match(raw_desc)
             merchant = suggest_merchant_name(raw_desc)
 
             print(f"{i}. {raw_desc[:60]}")
@@ -182,7 +182,7 @@ def cmd_discover(args):
             print(f"   Suggested merchant: {merchant}")
             print()
             print(f"   {C.DIM}[{merchant}]")
-            print(f"   match: contains(\"{pattern}\")")
+            print(f"   match: {match_expr}")
             print(f"   category: CATEGORY")
             print(f"   subcategory: SUBCATEGORY")
             if stats['has_negative']:
@@ -193,8 +193,8 @@ def cmd_discover(args):
     print_deprecation_warnings(config)
 
 
-def suggest_pattern(description):
-    """Generate a suggested regex pattern from a raw description."""
+def _significant_words(description):
+    """Return up to three words that identify the merchant, uppercased and unescaped."""
     import re
 
     desc = description.upper()
@@ -211,19 +211,48 @@ def suggest_pattern(description):
         if desc.startswith(prefix):
             desc = desc[len(prefix):]
 
-    # Clean up
-    desc = desc.strip()
-
-    # Escape regex special characters but keep it readable
-    # Only escape characters that are common in descriptions
-    pattern = re.sub(r'([.*+?^${}()|[\]\\])', r'\\\1', desc)
-
     # Simplify: take first 2-3 significant words
-    words = pattern.split()[:3]
-    if words:
-        pattern = r'\s*'.join(words)
+    return desc.split()[:3]
 
-    return pattern
+
+def _escape_regex(text):
+    """Escape regex special characters, but keep the rest readable."""
+    import re
+    return re.sub(r'([.*+?^${}()|[\]\\])', r'\\\1', text)
+
+
+def suggest_pattern(description):
+    """Generate a suggested regex pattern (used by the legacy CSV format)."""
+    return r'\s*'.join(_escape_regex(word) for word in _significant_words(description))
+
+
+def suggest_match(description):
+    """Generate a match expression that is known to match the description.
+
+    contains() compares plain text, so it is only suggested when the words appear
+    exactly like that. Otherwise (extra spaces, or a store number dropped from the
+    middle) a regex() is suggested.
+    """
+    import re
+
+    def contains(text):
+        escaped = text.replace('\\', '\\\\').replace('"', '\\"')
+        return f'contains("{escaped}")'
+
+    words = _significant_words(description)
+    if words:
+        literal = ' '.join(words)
+        if literal in description.upper():
+            return contains(literal)
+
+        # A raw string can't hold a bare quote, so let "." stand in for it
+        for separator in (r'\s+', '.*'):
+            pattern = separator.join(_escape_regex(word) for word in words).replace('"', '.')
+            if re.search(pattern, description, re.IGNORECASE):
+                return f'regex(r"{pattern}")'
+
+    # Nothing distinctive left after cleanup (e.g. only a store number)
+    return contains(description.strip().upper())
 
 
 def suggest_merchant_name(description):
@@ -254,12 +283,10 @@ def suggest_merchant_name(description):
     return 'Unknown'
 
 
-def suggest_merchants_rule(merchant_name, pattern, tags=None):
+def suggest_merchants_rule(merchant_name, match_expr, tags=None):
     """Generate a suggested rule block in .rules format."""
-    # Escape quotes in pattern if needed
-    escaped_pattern = pattern.replace('"', '\\"')
     rule = f"""[{merchant_name}]
-match: contains("{escaped_pattern}")
+match: {match_expr}
 category: CATEGORY
 subcategory: SUBCATEGORY"""
     if tags:
