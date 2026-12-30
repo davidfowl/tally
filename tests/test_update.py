@@ -54,17 +54,19 @@ def test_update_replaces_the_binary_and_keeps_a_backup(installed):
 def test_update_while_the_program_is_running(installed):
     """It always is: 'tally update' replaces itself. This failed with 'Text file busy'."""
     path, publish = installed
-    path.write_bytes(Path('/bin/sleep').read_bytes())
+    path.write_bytes(Path('/bin/bash').read_bytes())
     publish(NEW)
-    running = subprocess.Popen([str(path), '30'])
+    running = subprocess.Popen([str(path), '-c', 'echo started; read line'],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
+        assert running.stdout.readline() == b'started\n'
         ok, message = _version.perform_update(RELEASE)
         assert ok, message
         assert running.poll() is None
         assert output(path) == 'tally 9.9.9'
     finally:
         running.kill()
-        running.wait()
+        running.communicate()
 
 
 @pytest.mark.parametrize('content,name', [(BROKEN, 'tally'), ('not a program', 'tally'), (NEW, 'other')])
