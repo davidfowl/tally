@@ -43,7 +43,10 @@ def main():
     # up subcommand (primary command)
     up_parser = subparsers.add_parser(
         'up',
-        help='Parse transactions, categorize them, and generate HTML spending report'
+        help='Parse transactions, categorize them, and generate HTML spending report',
+        description='Parse transactions, categorize them, and generate an HTML spending report. '
+                    "Set 'generate_categorization_file: true' in settings.yaml to also write "
+                    'config/categorization.yaml (+ schema), an editable list of unknown transactions.'
     )
     up_parser.add_argument(
         'config',
