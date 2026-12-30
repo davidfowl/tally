@@ -114,6 +114,13 @@ def lines(text):
     return [' '.join(line.split()) for line in text.splitlines()]
 
 
+def config_without_views(budget):
+    """The text summary has a monthly table only when there are no views."""
+    settings = budget / 'config/settings.yaml'
+    settings.write_text(settings.read_text().replace('views_file: config/views.rules\n', ''))
+    return settings.parent
+
+
 def test_every_row_is_read_and_categorized(budget):
     rows = csv.DictReader(io.StringIO(up(budget, '--format', 'csv')))
     assert [(r['date'], r['description'], float(r['amount']), r['merchant'], r['category'])
@@ -149,6 +156,23 @@ def test_text_summary_shows_the_same_totals_and_views(budget):
     assert [l.split(' $')[0] for l in out[essential + 4:essential + 6]] == ['Rent 1 avg', 'Whole Foods 2 avg']
     assert [l.split(' $')[0] for l in out[optional + 4:optional + 8]] == [
         'Card Payment 1 avg', 'Spotify 2 avg', 'Blue Cup 2 avg', 'Mystery Shop 1 avg']
+
+
+def test_monthly_spending_adds_up_to_total_spending(budget):
+    """Income and transfers used to be counted as spending: January showed 5,014.50."""
+    # January: rent 1,500 + groceries 100 + coffee 4.50 + music 10
+    # February: groceries 120 + music 10. March: mystery shop 7.25 + coffee 5.50
+    by_month = {'2025-01': 1614.5, '2025-02': 130.0, '2025-03': 12.75}
+    assert sum(by_month.values()) == 1757.25
+
+    markdown = up(budget, '--format', 'markdown')
+    for month, spent in by_month.items():
+        assert f'| {month} | ${spent:,.2f} |' in markdown
+
+    text = lines(up(config_without_views(budget).parent, '--summary'))
+    start = text.index('Month Spending')
+    assert text[start + 2:start + 7] == [
+        '2025-01 $1,614', '2025-02 $130', '2025-03 $13', '-' * 28, 'AVERAGE $586/mo']
 
 
 def test_unreadable_rows_are_reported_with_their_line(budget):

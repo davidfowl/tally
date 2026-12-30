@@ -11,7 +11,7 @@ import yaml
 
 from .format_parser import parse_format_string, is_special_parser_type
 from .section_engine import load_sections, SectionParseError
-from .parsers import convert_amount
+from .parsers import convert_amount, parse_amount
 from .path_utils import resolve_data_source_paths
 
 
@@ -454,13 +454,8 @@ def load_supplemental_sources(config, config_dir):
                                     row[field_name] = value
                             elif field_name in ('amount', 'item_amount', 'price', 'total', 'proceeds', 'costbasis', 'gainloss', 'grosspay', 'federal', 'state', 'socialsec', 'medicare', '401k', 'hsa', 'netpay', 'shares'):
                                 try:
-                                    # Handle decimal separator
-                                    decimal_sep = source.get('decimal_separator', '.')
-                                    if decimal_sep != '.':
-                                        value = value.replace(decimal_sep, '.')
-                                    # Remove currency symbols
-                                    value = value.replace('$', '').replace(',', '').strip()
-                                    row[field_name] = float(value) if value else 0.0
+                                    row[field_name] = parse_amount(
+                                        value, source.get('decimal_separator', '.')) if value else 0.0
                                 except ValueError:
                                     row[field_name] = 0.0
                             else:

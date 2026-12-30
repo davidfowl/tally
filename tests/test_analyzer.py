@@ -3579,3 +3579,23 @@ class TestCompareReportsWithRepeatedNames:
             curr = list(prev)
             curr[i] = (*prev[i][:2], 'x')
             assert self.compare(prev, curr)[0]['tag_changes'] == [{'name': 'Costco', 'lost': [], 'gained': ['x']}]
+
+
+@pytest.mark.parametrize('separator,text,expected', [
+    (',', '1.234,56', 1234.56),       # used to become 0 without a word
+    (',', '1.234.567,89', 1234567.89),
+    (',', '-1.000,00', -1000.0),
+    (',', '12,50', 12.5),
+    ('.', '$1,234.56', 1234.56),
+    ('.', '(20.00)', -20.0),
+    ('.', '', 0.0),
+])
+def test_supplemental_amounts_are_read_like_other_amounts(tmp_path, separator, text, expected):
+    from tally.config_loader import load_supplemental_sources, resolve_source_format
+    (tmp_path / 'config').mkdir()
+    (tmp_path / 'orders.csv').write_text(f'Date,Item,Amount\n2025-01-01,Book,"{text}"\n')
+    source = resolve_source_format({
+        'name': 'orders', 'file': 'orders.csv', 'supplemental': True, 'decimal_separator': separator,
+        'format': '{date:%Y-%m-%d},{item},{amount}', 'columns': {'description': '{item}'}})
+    row, = load_supplemental_sources({'data_sources': [source]}, str(tmp_path / 'config'))['orders']
+    assert row['amount'] == expected
