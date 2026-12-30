@@ -32,7 +32,9 @@ jobs:
 
   # Playwright tests run only on Ubuntu (browser behavior is platform-independent)
   playwright-tests:
-    runs-on: ubuntu-latest
+    # Pinned: the locked Playwright release cannot install Chromium on Ubuntu 26.04,
+    # which ubuntu-latest now resolves to. Bump together with playwright in uv.lock.
+    runs-on: ubuntu-24.04
 
     steps:
       - uses: actions/checkout@v5
