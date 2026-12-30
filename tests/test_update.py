@@ -80,6 +80,16 @@ def test_bad_download_leaves_the_old_version(installed, content, name):
     assert not [p for p in path.parent.iterdir() if p.name.startswith('.tally-new')]
 
 
+def test_rejected_download_keeps_the_older_backup(installed):
+    """The backup is the way back to an earlier version, so 'nothing was changed' covers it."""
+    path, publish = installed
+    backup = path.with_suffix('.bak')
+    backup.write_text('earlier version')
+    publish(BROKEN)
+    assert not _version.perform_update(RELEASE)[0]
+    assert backup.read_text() == 'earlier version'
+
+
 def test_failed_download_leaves_the_old_version(installed, monkeypatch):
     path, _ = installed
     monkeypatch.setattr(_version, 'download_file', lambda url, destination: False)
@@ -124,3 +134,27 @@ def test_library_paths_are_restored_for_the_check(tmp_path, monkeypatch):
     monkeypatch.setenv('LD_LIBRARY_PATH', '/tmp/_MEI123')
     monkeypatch.setenv('LD_LIBRARY_PATH_ORIG', 'mine')
     assert _version._binary_runs(probe)
+
+
+def test_our_own_library_path_does_not_leak_into_the_check(tmp_path, monkeypatch):
+    probe = tmp_path / 'probe'
+    probe.write_text('#!/bin/sh\n[ -z "$LD_LIBRARY_PATH" ]\n')
+    probe.chmod(0o755)
+    monkeypatch.setenv('LD_LIBRARY_PATH', '/tmp/_MEI123')
+    monkeypatch.delenv('LD_LIBRARY_PATH_ORIG', raising=False)
+    assert _version._binary_runs(probe)
+
+
+def test_windows_update_moves_the_running_program_aside(installed, monkeypatch):
+    """Windows can rename a running program but not replace it."""
+    path, publish = installed
+    program = path.with_name('tally.exe')
+    program.write_text('old')
+    monkeypatch.setattr(sys, 'executable', str(program))
+    monkeypatch.setattr('platform.system', lambda: 'Windows')
+    publish('new', name='tally.exe')
+    ok, message = _version.perform_update(RELEASE)
+    assert ok, message
+    assert program.read_text() == 'new'
+    assert program.with_name('tally.old.exe').read_text() == 'old'
+    assert program.with_name('tally.exe.bak').read_text() == 'old'

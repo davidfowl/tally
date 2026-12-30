@@ -189,6 +189,7 @@ class TestCommands:
     @pytest.mark.parametrize('command', ['up', 'explain', 'discover'])
     def test_bad_rate_is_a_clear_error(self, budget, command):
         result = tally(command, '--config', budget(rate='"0,15"'))
-        assert result.returncode != 0
+        assert result.returncode == 1
+        assert 'tally diag --config' in result.stderr
         assert "Source 'DK': exchange_rate must be a number above 0" in result.stdout + result.stderr
         assert 'Traceback' not in result.stderr

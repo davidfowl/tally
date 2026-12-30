@@ -192,10 +192,17 @@ add_to_path() {
     local path_line=""
 
     # Write $HOME rather than its value, so the line survives a moved home folder
-    local dir="$INSTALL_DIR"
+    local dir="$INSTALL_DIR" prefix="" special='["\$`]'
     if [[ "$dir" == "$HOME"/* ]]; then
-        dir="\$HOME${dir#"$HOME"}"
+        prefix='$HOME'
+        dir="${dir#"$HOME"}"
     fi
+    # The line runs in every new shell: escape what is special in double quotes
+    # (in fish a backtick isn't, and escaping it would keep the backslash)
+    if [[ "$shell_name" == "fish" ]]; then
+        special='["\$]'
+    fi
+    dir="${prefix}$(printf '%s' "$dir" | sed "s/${special}/\\\\&/g")"
 
     case "$shell_name" in
         bash)

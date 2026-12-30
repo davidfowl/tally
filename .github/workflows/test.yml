@@ -27,6 +27,11 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra dev
 
+      # The install script tests skip shells that are missing
+      - name: Install zsh and fish
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q zsh fish
+
       - name: Run unit tests
         run: uv run pytest -v -m "not playwright"
 

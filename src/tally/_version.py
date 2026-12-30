@@ -351,15 +351,16 @@ def perform_update(release_info: dict, force: bool = False) -> tuple[bool, str]:
             # Ensure install directory exists
             install_path.parent.mkdir(parents=True, exist_ok=True)
 
-            # Backup existing binary
-            backup_path = install_path.with_suffix('.bak' if system != 'windows' else '.exe.bak')
-            if install_path.exists():
-                print("Backing up current binary...")
-                shutil.copy2(install_path, backup_path)
+            def back_up():
+                backup_path = install_path.with_suffix('.bak' if system != 'windows' else '.exe.bak')
+                if install_path.exists():
+                    print("Backing up current binary...")
+                    shutil.copy2(install_path, backup_path)
+                print("Installing new version...")
 
             # Replace binary
-            print("Installing new version...")
             if system == 'windows':
+                back_up()
                 # On Windows, rename current (can't delete running exe) then copy new
                 if install_path.exists():
                     old_path = install_path.with_name('tally.old.exe')
@@ -378,6 +379,7 @@ def perform_update(release_info: dict, force: bool = False) -> tuple[bool, str]:
                     shutil.copy2(new_binary, staged_path)
                     if not _binary_runs(staged_path):
                         return False, "The downloaded version doesn't run on this machine. Nothing was changed."
+                    back_up()
                     os.replace(staged_path, install_path)
                 finally:
                     staged_path.unlink(missing_ok=True)

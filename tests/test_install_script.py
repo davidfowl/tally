@@ -130,6 +130,17 @@ def test_other_files_in_the_old_folder_are_kept(machine):
     assert (machine.home / '.tally/bin/helper').read_text() == 'mine too'
 
 
+def test_old_copy_that_cannot_be_removed_is_only_a_warning(machine):
+    write_exe(machine.old, OLD)
+    write_exe(machine.fakes / 'rm',
+              '#!/bin/bash\n[[ "$*" == *.tally/bin* ]] && exit 1\nexec /bin/rm "$@"\n')
+    result = machine.install()
+    assert result.returncode == 0, result.stderr
+    assert run(machine.new) == 'tally 9.9.9'
+    assert 'Could not remove the old copy' in result.stdout
+    assert 'Moved tally' not in result.stdout
+
+
 def test_shell_config_lines_are_not_removed(machine):
     write_exe(machine.old, OLD)
     before = ('export PATH="$HOME/go/bin:$HOME/.tally/bin:$PATH"\n'
@@ -209,6 +220,24 @@ def test_custom_folder(machine, tmp_path, inside_home):
     assert run(machine.old) == 'tally 0.1.0'
     shown = '$HOME/apps/bin' if inside_home else str(folder)
     assert f'export PATH="{shown}:$PATH"' in (machine.home / '.bashrc').read_text().splitlines()
+
+
+@pytest.mark.parametrize('shell', ['bash', 'zsh', 'fish'])
+@pytest.mark.parametrize('inside_home', [True, False])
+def test_custom_folder_with_special_characters(machine, tmp_path, inside_home, shell):
+    """The PATH line is code that runs in every new shell, so the folder must be escaped."""
+    if not shutil.which(shell):
+        pytest.skip(f'{shell} is not installed')
+    odd = '/a $x "b" `touch ran` $(touch ran) \\c'
+    folder = Path(str(machine.home if inside_home else tmp_path) + odd)
+    result = machine.install(INSTALL_DIR=str(folder), SHELL=f'/bin/{shell}')
+    assert result.returncode == 0, result.stderr
+    config = {'bash': '.bashrc', 'zsh': '.zshrc', 'fish': '.config/fish/config.fish'}[shell]
+    found = subprocess.run(
+        [shutil.which(shell), '-c', f'source "$HOME/{config}"; tally version'], cwd=tmp_path,
+        env={'HOME': str(machine.home), 'PATH': '/usr/bin:/bin'}, capture_output=True, text=True)
+    assert found.stdout.strip() == 'tally 9.9.9', found.stderr
+    assert not (tmp_path / 'ran').exists()
 
 
 def test_old_folder_linked_to_new_one_keeps_tally(machine):
