@@ -16,6 +16,7 @@ from ..cli_utils import (
 from ..path_utils import resolve_data_source_paths
 from ..config_loader import load_config, load_supplemental_sources
 from ..merchant_utils import get_all_rules, get_transforms
+from ..report import format_currency_decimal
 from ..analyzer import parse_amex, parse_boa, parse_generic_csv
 
 
@@ -127,6 +128,11 @@ def cmd_discover(args):
     # Sort by total spend (descending)
     sorted_descs = sorted(desc_stats.items(), key=lambda x: x[1]['total'], reverse=True)
 
+    currency_format = config.get('currency_format', '${amount}')
+
+    def money(amount):
+        return format_currency_decimal(amount, currency_format)
+
     # Limit output
     limit = args.limit
     if limit > 0:
@@ -145,7 +151,9 @@ def cmd_discover(args):
         for raw_desc, stats in sorted_descs:
             pattern = suggest_pattern(raw_desc)
             merchant = suggest_merchant_name(raw_desc)
-            print(f"{pattern},{merchant},CATEGORY,SUBCATEGORY  # ${stats['total']:.2f} ({stats['count']} txns)")
+            # No thousands separator: an unquoted comma would add a column
+            total = currency_format.format(amount=f"{stats['total']:.2f}")
+            print(f"{pattern},{merchant},CATEGORY,SUBCATEGORY  # {total} ({stats['count']} txns)")
 
     elif args.format == 'json':
         import json
@@ -178,7 +186,7 @@ def cmd_discover(args):
         # Default: human-readable format
         print(f"UNKNOWN MERCHANTS - Top {len(sorted_descs)} by spend")
         print("=" * 80)
-        print(f"Total unknown: {len(unknown_txns)} transactions, ${sum(s['total'] for _, s in desc_stats.items()):.2f}")
+        print(f"Total unknown: {len(unknown_txns)} transactions, {money(sum(s['total'] for s in desc_stats.values()))}")
         print()
 
         for i, (raw_desc, stats) in enumerate(sorted_descs, 1):
@@ -186,7 +194,7 @@ def cmd_discover(args):
             merchant = suggest_merchant_name(raw_desc)
 
             print(f"{i}. {raw_desc[:60]}")
-            status = f"Count: {stats['count']} | Total: ${stats['total']:.2f}"
+            status = f"Count: {stats['count']} | Total: {money(stats['total'])}"
             if stats['has_negative']:
                 status += f" {C.YELLOW}(has refunds/credits){C.RESET}"
             print(f"   {status}")

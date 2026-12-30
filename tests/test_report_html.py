@@ -3773,6 +3773,26 @@ class TestShopOrdersEndToEnd:
                             "Amazon Books": "€25", "Amazon": "€12"}.items():
             expect(merchant_row(page, name)).to_contain_text(total)
 
+    def test_refund_of_half_a_euro_rounds_like_the_summary(self, page: Page, tmp_path):
+        """Negative halves were rounded the other way: -2,450.50 showed as -2,450."""
+        from .test_shop_orders import write_budget
+        folder = write_budget(tmp_path)
+        with open(folder / "data/bank.csv", "a", encoding="utf-8") as f:
+            f.write("08.02.2025;SOFA RETURN;-2.450,50\n")
+        page.goto(f"file://{_generate_report(folder)}")
+        expect(page.locator(".txn-amount", has_text="-€2,45")).to_have_text("-€2,451")
+
+    def test_average_just_below_half_rounds_down(self, page: Page, tmp_path):
+        """0.996 / 2 months is 0.498, which is not half a euro."""
+        from .test_shop_orders import write_budget
+        folder = write_budget(tmp_path)
+        with open(folder / "data/bank.csv", "a", encoding="utf-8") as f:
+            f.write("08.02.2025;BUTTON;0,996\n")
+        with open(folder / "config/merchants.rules", "a", encoding="utf-8") as f:
+            f.write('\n[Button]\nmatch: contains("BUTTON")\ncategory: Sewing\nsubcategory: Parts\n')
+        page.goto(f"file://{_generate_report(folder)}")
+        expect(page.get_by_test_id("section-cat-Sewing")).to_contain_text("€0/mo")
+
     def test_ordered_item_can_be_searched(self, page: Page, orders_report):
         page.goto(f"file://{orders_report}#s:laptop")
         expect(merchant_row(page, "Amazon Computers")).to_be_visible()

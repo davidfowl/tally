@@ -73,3 +73,11 @@ jobs:
         run: |
           & "$env:LOCALAPPDATA\tally\tally.exe" version
           & "$env:LOCALAPPDATA\tally\tally.exe" --help
+
+      # The PowerShell that comes with Windows, which most people use
+      - name: Install again with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          Remove-Item "$env:LOCALAPPDATA\tally\tally.exe"
+          & ./docs/install.ps1
+          & "$env:LOCALAPPDATA\tally\tally.exe" version

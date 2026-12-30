@@ -7,6 +7,7 @@ import os
 from ..colors import C
 from ..cli_utils import resolve_config_dir
 from ..config_loader import load_config
+from ..report import format_currency
 
 
 def cmd_workflow(args):
@@ -19,6 +20,7 @@ def cmd_workflow(args):
     has_data_sources = False
     unknown_count = 0
     total_unknown_spend = 0
+    currency_format = '${amount}'
 
     # Calculate relative paths for display (OS-aware)
     def make_path(relative_to_config_parent, trailing_sep=False):
@@ -47,6 +49,7 @@ def cmd_workflow(args):
         try:
             config = load_config(config_dir)
             has_data_sources = bool(config.get('data_sources'))
+            currency_format = config.get('currency_format', currency_format)
             rule_mode = config.get('rule_mode', 'first_match')
 
             if has_data_sources:
@@ -113,7 +116,7 @@ def cmd_workflow(args):
 
     # Configured state
     if unknown_count > 0:
-        print(f"  {C.GREEN}●{C.RESET} Config ready  {C.DIM}│{C.RESET}  {C.YELLOW}●{C.RESET} {unknown_count} unknown merchants {C.DIM}(${total_unknown_spend:,.0f}){C.RESET}")
+        print(f"  {C.GREEN}●{C.RESET} Config ready  {C.DIM}│{C.RESET}  {C.YELLOW}●{C.RESET} {unknown_count} unknown merchants {C.DIM}({format_currency(total_unknown_spend, currency_format)}){C.RESET}")
     else:
         print(f"  {C.GREEN}●{C.RESET} Config ready  {C.DIM}│{C.RESET}  {C.GREEN}●{C.RESET} All merchants categorized")
 

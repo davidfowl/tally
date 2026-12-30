@@ -137,7 +137,8 @@ def parse_format_string(format_str: str, description_template: Optional[str] = N
         )
 
     # Validate: custom captures (without {description}) require description_template
-    if has_custom and not description_template:
+    # Supplemental rows never become transactions, so they don't need a description
+    if has_custom and not description_template and not supplemental:
         first_custom = list(custom_captures.keys())[0]
         raise ValueError(
             f"Custom captures require a description template. "

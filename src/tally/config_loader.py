@@ -423,9 +423,10 @@ def load_supplemental_sources(config, config_dir):
                     # Build column map from format_spec
                     # custom_captures: {'symbol': 1, 'action': 2, ...}
                     column_map = {}
-                    if format_spec.custom_captures:
-                        for name, col_idx in format_spec.custom_captures.items():
-                            column_map[name.lower()] = col_idx
+                    # (extra_fields holds them when the format also has {description})
+                    captures = {**(format_spec.custom_captures or {}), **(format_spec.extra_fields or {})}
+                    for name, col_idx in captures.items():
+                        column_map[name.lower()] = col_idx
 
                     # Add standard columns
                     column_map['date'] = format_spec.date_column

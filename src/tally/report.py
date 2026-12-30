@@ -7,6 +7,7 @@ This module handles generation of interactive HTML reports from analyzed transac
 import base64
 import html
 import json
+import math
 import sys
 from collections import defaultdict
 from datetime import datetime
@@ -53,7 +54,12 @@ def format_currency(amount: float, currency_format: str = "${amount}") -> str:
     Returns:
         Formatted currency string, e.g. "$1,234" or "1,234 zl"
     """
-    formatted_num = f"{amount:,.0f}"
+    if not math.isfinite(amount):
+        return currency_format.format(amount=amount)
+    # Halves round away from zero, as in the HTML report (Python would make 2450.5 2,450).
+    # Six decimals hide float noise such as 2450.4999999999995, but keep 0.498 below half.
+    whole = math.floor(round(abs(amount), 6) + 0.5)
+    formatted_num = f"{-whole if amount < 0 else whole:,}"
     return currency_format.format(amount=formatted_num)
 
 
