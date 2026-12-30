@@ -246,6 +246,11 @@ h1 {
     align-items: center;
     gap: 0.5rem;
 }
+/* On phones the two header buttons would cover the title, so give them their
+   own row above it. */
+@media (max-width: 640px) {
+    header { padding-top: 44px; }
+}
 .theme-toggle {
     background: var(--bg-card);
     border: 1px solid var(--border-medium);
@@ -2015,9 +2020,14 @@ footer {
     gap: 1rem;
     margin: 1.25rem 0 1rem;
 }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
     .kpi-grid {
         grid-template-columns: repeat(2, 1fr);
+    }
+}
+@media (max-width: 640px) {
+    .kpi-grid {
+        grid-template-columns: 1fr;
     }
 }
 .kpi-card {

@@ -703,9 +703,10 @@ def stale_file_notice(config_dir):
             generated = 'unknown'
 
     return (
-        f"Categorization: generation is off (generate_categorization_file: false)\n"
+        f"Categorization: generation is off\n"
         f"  {yaml_path} is STALE — written {generated}, not updated since.\n"
-        f"  Ignore its contents, or delete it. Re-enable to refresh."
+        f"  Ignore its contents, or delete it. To refresh it, set\n"
+        f"  generate_categorization_file: true in settings.yaml."
     )
 
 

@@ -325,13 +325,16 @@ field.description = regex_replace(field.description, "^APLPAY\\s+", "")</code></
         <h2 id="reviewing-in-a-file"><a href="#reviewing-in-a-file" class="anchor-link">#</a>Reviewing Unknowns in a File</h2>
         <p>Everything above works by talking to your agent in prose — "all VIOC is oil change", "these three are groceries" — and that's still the whole feature; nothing below changes it. If you'd rather answer at your own pace in an editor instead of a chat transcript that scrolls away, <code>tally up</code> gives you that option too. Both work, and you can mix them freely in the same session.</p>
 
+        <p>This is off by default. Turn it on in <code>settings.yaml</code>:</p>
+        <pre><code><span class="highlight">generate_categorization_file:</span> true</code></pre>
+
         <p>When unknown merchants remain after a run, three files land in your config directory:</p>
         <ul>
             <li><code>categorization.yaml</code> — one row per uncategorized transaction. This is the only file you edit.</li>
             <li><code>categorization.hints.yaml</code> — deterministic match data tally computed by comparing each transaction against your own <code>merchants.rules</code>. No AI, no network; safe to delete, regenerated every run.</li>
             <li><code>categorization-schema.json</code> — drives autocomplete and hover text while you edit <code>categorization.yaml</code>. You never open this one directly. VS Code caches it, so after a run that added rules, Ctrl+Shift+P → "Developer: Reload Window" to pick up the new suggestions.</li>
         </ul>
-        <p>Fill in <code>useRule</code>, <code>newRule</code>, or <code>edits</code> for whichever rows you want to answer, save, then tell your agent to process the file.</p>
+        <p>Fill in <code>useRule</code>, <code>newRule</code>, or <code>edits</code> for whichever rows you want to answer, save, then tell your agent to process the file. Tally never applies the answers itself: you or your agent turn them into rules in <code>merchants.rules</code>. <code>tally workflow</code> prints the steps for an agent to follow.</p>
 
         <h3>A worked example</h3>
         <p>Suppose a run leaves 37 unknown transactions. Rows 1-28 are all Amazon orders, e.g. <code>Amazon.com*SR9ZH2VE3</code>. The hints file shows why tally didn't just guess:</p>
@@ -426,7 +429,7 @@ files:
 <span class="output">
 Categorization: 36 unknown (0 new, 36 carried forward), 2 awaiting review — confirm to close</span></code></pre>
 
-        <p>See the <a href="formats.html#categorization-files">Formats reference</a> for the full field list, malformed-YAML behavior, and how to turn this off with <code>generate_categorization_file: false</code>.</p>
+        <p>See the <a href="formats.html#categorization-files">Formats reference</a> for the full field list, malformed-YAML behavior, and how to turn this off again.</p>
 
         <h2 id="customizing-categories"><a href="#customizing-categories" class="anchor-link">#</a>Customizing Categories</h2>
         <p>Tally doesn't have predefined categories. You define them in your rules:</p>

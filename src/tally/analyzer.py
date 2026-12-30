@@ -179,6 +179,13 @@ def analyze_transactions(transactions):
         if len(month_amounts) < 2:
             return None
 
+        # An annual bill is sparse: about one active month per year of history.
+        # Without this, any frequent merchant (groceries, rideshare) finds some
+        # pair of similar charges a year apart and is booked as an annual cost.
+        years = (max(month_amounts) - min(month_amounts)) // 12 + 1
+        if len(month_amounts) > years + 1:
+            return None
+
         matches = []
         for month_idx, amounts in month_amounts.items():
             for offset in range(10, 15):

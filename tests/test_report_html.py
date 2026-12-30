@@ -3082,6 +3082,49 @@ class TestDateFilter:
         expect(page.locator("[data-testid='filter-chip']")).to_have_count(0)
 
 
+class TestKpiLayoutAndLabels:
+    """KPI cards stay readable on phones and don't mislabel filtered totals."""
+
+    def test_date_filter_relabels_all_time_and_average(self, page: Page, report_path):
+        page.goto(f"file://{report_path}")
+        card = page.locator(".kpi-card.spending")
+        expect(card).to_contain_text("All Time")
+        expect(card).to_contain_text("12 Month Avg")
+
+        page.get_by_test_id("date-filter-trigger").click()
+        page.locator(".month-cell").first.click()
+        page.get_by_test_id("date-apply").click()
+
+        expect(card).to_contain_text("Selected Dates")
+        expect(card).not_to_contain_text("All Time")
+        expect(card).not_to_contain_text("12 Month Avg")
+
+    @pytest.mark.parametrize("width", [360, 390, 768, 1024])
+    def test_header_and_kpi_text_do_not_collide(self, page: Page, report_path, width):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(f"file://{report_path}")
+        expect(page.locator(".kpi-card").first).to_be_visible()
+
+        # Nothing may stick out of its card.
+        overflowing = page.evaluate("""() => [...document.querySelectorAll('.kpi-card')].flatMap(card => {
+            const right = card.getBoundingClientRect().right;
+            return [...card.querySelectorAll('span')]
+                .filter(el => el.getBoundingClientRect().right > right + 1)
+                .map(el => el.textContent);
+        })""")
+        assert overflowing == []
+
+        # The header buttons may not cover the title text.
+        overlaps = page.evaluate("""() => {
+            const range = document.createRange();
+            range.selectNodeContents(document.querySelector('[data-testid=report-title]'));
+            const t = range.getBoundingClientRect();
+            const b = document.querySelector('[data-testid=reset-settings]').getBoundingClientRect();
+            return b.left < t.right && b.right > t.left && b.top < t.bottom && b.bottom > t.top;
+        }""")
+        assert not overlaps
+
+
 class TestMultiYearTransactionRows:
     """Part 3: transaction rows always show the year, regardless of whether the merchant's list spans years."""
 

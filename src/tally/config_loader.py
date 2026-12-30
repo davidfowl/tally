@@ -285,19 +285,19 @@ def load_config(config_dir, settings_file='settings.yaml'):
             config['_merchants_file'] = None
             config['_merchants_format'] = None
 
-    # Categorization review file generation: on by default when merchants_file
-    # is set and there are unknown merchants; set to false to disable.
+    # Categorization review file generation: opt-in, so `tally up` adds no
+    # files to config/ unless asked. Needs merchants_file and unknown merchants.
     # Named with a verb because it is a boolean — the '_file' suffix in this
     # file (merchants_file, views_file) means "path to a file".
-    generate = config.get('generate_categorization_file', True)
+    generate = config.get('generate_categorization_file', False)
     if not isinstance(generate, bool):
         warnings.append({
             'type': 'warning',
             'source': 'settings.yaml',
-            'message': f"Invalid generate_categorization_file: '{generate}'. Using 'true'.",
+            'message': f"Invalid generate_categorization_file: '{generate}'. Using 'false'.",
             'suggestion': "Use 'true' or 'false'.",
         })
-        generate = True
+        generate = False
     config['generate_categorization_file'] = generate
 
     # Load view definitions (optional - views_file in settings.yaml)

@@ -474,7 +474,7 @@ UBER -> <span class="string">"Uber"</span>, Travel, Transport</code></pre>
         <h2 id="categorization-files"><a href="#categorization-files" class="anchor-link">#</a>Categorization Review Files</h2>
         <p>An alternate way to answer unknown merchants, in an editor instead of chat — see the <a href="guide.html#reviewing-in-a-file">Guide</a> for the walkthrough and worked example. This section is the field-by-field reference.</p>
 
-        <p>When <code>merchants_file</code> is set and unknown merchants remain after <code>tally up</code>, three files are written to the config directory:</p>
+        <p>Off by default. When <code>generate_categorization_file</code> is <code>true</code>, <code>merchants_file</code> is set and unknown merchants remain after <code>tally up</code>, three files are written to the config directory:</p>
         <table>
             <tr>
                 <th>File</th>
@@ -619,15 +619,16 @@ UBER -> <span class="string">"Uber"</span>, Travel, Transport</code></pre>
         <h3>Malformed YAML</h3>
         <p>If <code>categorization.yaml</code> doesn't parse, <code>tally up</code> still writes the HTML report — the categorization step fails on its own, with a message pointing at the line and column, and the file is left completely untouched. Fix the syntax error and re-run; nothing is lost. The most common cause is an unquoted value containing a <code>:</code> — wrap it in quotes, e.g. <code>newRule: "Amazon: books only"</code>.</p>
 
-        <h3>Disabling it</h3>
+        <h3>Turning it on and off</h3>
         <pre><code><span class="comment"># In settings.yaml:</span>
-<span class="highlight">generate_categorization_file:</span> false</code></pre>
-        <p>Set to <code>false</code> to stop tally from writing these files at all. Categorizing by talking to your agent in prose still works exactly the same either way. The setting is named <code>generate_categorization_file</code> rather than the shorter <code>categorization</code> for two reasons: the old name read as "stop categorizing my transactions" — tally's entire purpose — and the <code>_file</code> suffix matches <code>merchants_file</code> / <code>views_file</code>, with the <code>generate_</code> prefix making clear this is a boolean toggle, not a path.</p>
+<span class="highlight">generate_categorization_file:</span> true</code></pre>
+        <p>The default is <code>false</code>: tally writes none of these files, including <code>inventory.yaml</code>. Categorizing by talking to your agent in prose still works exactly the same either way. The setting is named <code>generate_categorization_file</code> rather than the shorter <code>categorization</code> for two reasons: the old name read as "stop categorizing my transactions" — tally's entire purpose — and the <code>_file</code> suffix matches <code>merchants_file</code> / <code>views_file</code>, with the <code>generate_</code> prefix making clear this is a boolean toggle, not a path.</p>
         <p>Turning generation off never deletes files already on disk — <code>categorization.yaml</code> may hold answers you typed, and a config toggle must not destroy that. Instead, if a <code>categorization.yaml</code> is still present, <code>tally up</code> prints a warning that it is stale and leaves it alone:</p>
-        <pre><code><span class="output">Categorization: generation is off (generate_categorization_file: false)
+        <pre><code><span class="output">Categorization: generation is off
   config/categorization.yaml is STALE — written 2026-08-01T10:34:27, not updated since.
-  Ignore its contents, or delete it. Re-enable to refresh.</span></code></pre>
-        <p>The warning only appears when a file is actually present, and it never fails the run — even a malformed or unreadable <code>categorization.yaml</code> just yields a notice without a date. Delete the file yourself if you want it gone. <code>config/inventory.yaml</code> keeps registering data files while generation is off, so <code>registered</code> still records when tally first saw each file. Anything registered in the meantime carries <code>reviewComplete: false</code> and surfaces for review once you re-enable.</p>
+  Ignore its contents, or delete it. To refresh it, set
+  generate_categorization_file: true in settings.yaml.</span></code></pre>
+        <p>The warning only appears when a file is actually present, and it never fails the run — even a malformed or unreadable <code>categorization.yaml</code> just yields a notice without a date. Delete the file yourself if you want it gone. If <code>config/inventory.yaml</code> already exists, it keeps registering data files while generation is off, so <code>registered</code> still records when tally first saw each file. Anything registered in the meantime carries <code>reviewComplete: false</code> and surfaces for review once you re-enable.</p>
 
         <h2 id="inventory-yaml"><a href="#inventory-yaml" class="anchor-link">#</a>Data File Inventory</h2>
         <p><code>config/inventory.yaml</code> is tally's own register of every data file it has parsed, and whether you've confirmed the categorizations in it. See the <a href="guide.html#inventory-yaml">Guide</a> for the walkthrough; this section is the field reference.</p>

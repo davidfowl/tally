@@ -422,7 +422,7 @@ class TestDisabledGeneration:
 
         assert 'categorization.yaml' in notice
         assert 'STALE' in notice
-        assert 'generate_categorization_file: false' in notice
+        assert 'generate_categorization_file: true' in notice
         # Enough for an agent reading this to conclude it should not act on the file.
         assert 'Ignore its contents' in notice
         assert load(tmp_path / 'categorization.yaml')['state']['generated'] in notice

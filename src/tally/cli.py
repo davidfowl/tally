@@ -45,9 +45,8 @@ def main():
         'up',
         help='Parse transactions, categorize them, and generate HTML spending report',
         description='Parse transactions, categorize them, and generate an HTML spending report. '
-                    'When a merchants file is configured and unknown merchants remain, also writes '
-                    'config/categorization.yaml (+ schema) for review. '
-                    "Set 'generate_categorization_file: false' in settings.yaml to disable this."
+                    "Set 'generate_categorization_file: true' in settings.yaml to also write "
+                    'config/categorization.yaml (+ schema), an editable list of unknown transactions.'
     )
     up_parser.add_argument(
         'config',

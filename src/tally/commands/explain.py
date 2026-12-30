@@ -859,7 +859,10 @@ def _print_merchant_matches_json(query, match_mode, entries, verbose, num_months
         _build_merchant_explanation_json(name, data, verbose, num_months, views_config)
         for name, data in entries
     ]
+    # A single result also keeps its fields at the top level, the shape scripts
+    # relied on before same-name merchants could return several entries.
     payload = {
+        **(merchants[0] if len(merchants) == 1 else {}),
         'query': query,
         'match_mode': match_mode,
         'matched_names': sorted({merchant['name'] for merchant in merchants}),

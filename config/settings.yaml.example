@@ -72,14 +72,14 @@ report_fields:
 #   fixed    -> force merchant into fixed/recurring spend
 #   variable -> force merchant out of fixed/recurring spend
 
-# Categorization review file (default: true)
-# When merchants_file is set and unknown merchants remain after `tally up`,
-# tally writes config/categorization.yaml (+ hints and schema) listing them
-# for review. Set to false to disable this generation entirely.
+# Categorization review file (default: false)
+# Set to true to have `tally up` write config/categorization.yaml (+ hints and
+# schema) listing unknown transactions, plus config/inventory.yaml. You fill in
+# the answers; you or your AI agent then turn them into rules.
 #
-# Disabling never deletes files already generated — they hold answers you may
+# Turning it off again never deletes files already generated — they hold answers you may
 # have typed. Tally warns that they are stale instead; delete them yourself.
-# generate_categorization_file: false
+# generate_categorization_file: true
 
 # Output settings
 output_dir: output

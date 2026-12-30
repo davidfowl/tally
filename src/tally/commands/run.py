@@ -374,23 +374,24 @@ def cmd_run(args):
                 print("\nNo changes since last run.")
 
         # Data file inventory (config/inventory.yaml) - HTML path only, after the
-        # report is written. Registration is deliberately independent of whether
-        # the review file is generated: `registered` records when tally first saw
-        # a file, so it must keep advancing even while review is switched off.
-        # Otherwise re-enabling would backdate every file to that day.
+        # report is written. Created only once review is switched on, but an
+        # existing inventory keeps registering files while review is off:
+        # `registered` records when tally first saw a file, and re-enabling must
+        # not backdate everything seen in between to that day.
+        review_enabled = config.get('generate_categorization_file', False)
         from ..categorization_common import CategorizationError
-        from ..inventory import register_files
+        from ..inventory import INVENTORY_FILENAME, register_files
 
         try:
-            register_files(config_dir, parsed_files)
+            if review_enabled or os.path.exists(os.path.join(config_dir, INVENTORY_FILENAME)):
+                register_files(config_dir, parsed_files)
         except CategorizationError as e:
             print(f"\nError: {e}", file=sys.stderr)
             sys.exit(1)
 
-        # Categorization review file (config/categorization.yaml). Defaults on
-        # when a merchants file is configured; the report above stays written
-        # even on failure.
-        if not config.get('generate_categorization_file', True):
+        # Categorization review file (config/categorization.yaml). Opt-in, and
+        # needs a merchants file; the report above stays written even on failure.
+        if not review_enabled:
             # Never delete what the user may have typed into — but a silently
             # stale file can mislead an agent that reads it later, so say so.
             from ..categorization import stale_file_notice
@@ -417,11 +418,14 @@ def cmd_run(args):
                                  f"— confirm to close")
                 warn = ""
                 if cat_status.answered_still_unknown:
-                    warn = f"  {C.YELLOW}⚠ {cat_status.answered_still_unknown} still unknown after apply{C.RESET}"
+                    warn = f"  {C.YELLOW}⚠ {cat_status.answered_still_unknown} answered but not in your rules yet{C.RESET}"
                 print(f"\nCategorization: {', '.join(parts)}{warn}")
                 abs_yaml = os.path.abspath(cat_status.yaml_path)
                 yaml_url = f"file://{abs_yaml}"
                 clickable_yaml = f"\033]8;;{yaml_url}\033\\{cat_status.yaml_path}\033]8;;\033\\"
                 print(f"  {clickable_yaml}")
+                if cat_status.answered_still_unknown:
+                    print(f"  {C.DIM}tally doesn't apply answers itself: add them to merchants.rules, "
+                          f"or ask your AI agent to (see: tally workflow){C.RESET}")
 
     print_deprecation_warnings(config)

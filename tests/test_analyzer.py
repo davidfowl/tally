@@ -3509,3 +3509,17 @@ class TestRecurrenceClassification:
 
         assert merchant['recurrence'] == 'annual'
         assert merchant['recurring_monthly_cost'] == pytest.approx(((1200.0 + 1180.0) / 2) / 12, rel=1e-3)
+
+    def test_frequent_merchant_with_similar_yearly_charges_is_not_annual(self):
+        """Two alike charges a year apart don't make a frequent merchant an annual bill."""
+        txns = []
+        for i in range(18):
+            year, month = 2025 + i // 12, i % 12 + 1
+            txns.append(self._txn('Span Anchor', 5.0, year, month, 1))
+            # Most months, varying widely, but alike 12 months apart.
+            if i % 6 != 5:
+                txns.append(self._txn('Rideshare', 8.0 + (i % 12) * 9, year, month, 10))
+
+        merchant = self._merchant(analyze_transactions(txns), 'Rideshare')
+
+        assert merchant['recurrence'] != 'annual'

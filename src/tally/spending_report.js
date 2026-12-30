@@ -3783,7 +3783,7 @@ createApp({
                     if (detail.secondaryValue) {
                         const detailSecondary = document.createElement('span');
                         detailSecondary.className = 'kpi-detail-secondary';
-                        detailSecondary.textContent = ` / ${detail.secondaryValue}`;
+                        detailSecondary.textContent = ` / ${detail.secondaryValue} ${className === 'income' ? 'credits' : 'fixed'}`;
 						val.appendChild(detailSecondary);
 						val.setAttribute('title', className == "income"
 							? `${detail.value} total income including ${detail.secondaryValue} in credits.`
@@ -3932,6 +3932,16 @@ createApp({
             const spendingPeriods = periodMetrics(spendingSeries, recurringSeries, spendingIdx);
             const cashFlowPeriods = periodMetrics(cashFlowSeries, null, cashFlowIdx);
 
+            // With a date filter on, these rows only cover the selected dates,
+            // so "All Time" and "12 Month Avg" would be misleading.
+            const hasDateFilter = activeFilters.value.some(
+                f => f.mode === 'include' && (f.type === 'month' || f.type === 'daterange')
+            );
+            const totalLabel = hasDateFilter ? 'Selected Dates' : 'All Time';
+            const avgLabel = idx => hasDateFilter
+                ? `${Math.max(1, Math.min(12, idx))} Month Avg`
+                : '12 Month Avg';
+
             function spark(series, upIsGood) {
                 const trimmed = trimTrailingZeroMonths(series, orderedMonthKeys);
                 const trend = trendStatement(trimmed.series, trimmed.monthKeys, upIsGood);
@@ -3955,12 +3965,12 @@ createApp({
                     secondaryValue: formatCurrency(incomePeriods.ytdSecondary),
                 },
                 {
-                    name: '12 Month Avg',
+                    name: avgLabel(incomeIdx),
                     value: formatCurrency(incomePeriods.last12AvgPrimary),
                     secondaryValue: formatCurrency(incomePeriods.last12AvgSecondary),
                 },
                 {
-                    name: 'All Time',
+                    name: totalLabel,
                     value: formatCurrency(incomePeriods.allTimePrimary),
                     secondaryValue: formatCurrency(incomePeriods.allTimeSecondary),
                 },
@@ -3980,12 +3990,12 @@ createApp({
                     secondaryValue: formatCurrency(spendingPeriods.ytdSecondary),
                 },
                 {
-                    name: '12 Month Avg',
+                    name: avgLabel(spendingIdx),
                     value: formatCurrency(spendingPeriods.last12AvgPrimary),
                     secondaryValue: formatCurrency(spendingPeriods.last12AvgSecondary),
                 },
                 {
-                    name: 'All Time',
+                    name: totalLabel,
                     value: formatCurrency(spendingPeriods.allTimePrimary),
                     secondaryValue: formatCurrency(spendingPeriods.allTimeSecondary),
                 },
@@ -4011,12 +4021,12 @@ createApp({
                         valueTone: cashFlowPeriods.ytdPrimary >= 0 ? 'pos' : 'neg',
                     },
                     {
-                        name: '12 Month Avg',
+                        name: avgLabel(cashFlowIdx),
                         value: formatCurrency(cashFlowPeriods.last12AvgPrimary),
                         valueTone: cashFlowPeriods.last12AvgPrimary >= 0 ? 'pos' : 'neg',
                     },
                     {
-                        name: 'All Time',
+                        name: totalLabel,
                         value: formatCurrency(cashFlowPeriods.allTimePrimary),
                         valueTone: cashFlowPeriods.allTimePrimary >= 0 ? 'pos' : 'neg',
                     },
