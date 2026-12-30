@@ -322,6 +322,28 @@ field.description = regex_replace(field.description, "^APLPAY\\s+", "")</code></
             <p>Tell the AI your preferences: "Coffee shops should be Food > Coffee, not Food > Restaurant" or "Tag all Uber rides as business, reimbursable".</p>
         </div>
 
+        <h2 id="reviewing-spending"><a href="#reviewing-spending" class="anchor-link">#</a>Reviewing Your Spending</h2>
+        <p>Once your transactions are categorized, <code>tally up</code> also helps you review them. Ask your agent:</p>
+        <div class="user-msg">"Set a monthly budget of 800 for food and 5000 overall"</div>
+        <div class="user-msg">"List every purchase over 500, but ignore Amazon"</div>
+        <div class="user-msg">"What stands out this month?"</div>
+
+        <p>The agent adds the settings to <code>settings.yaml</code>:</p>
+        <pre><code><span class="highlight">budgets:</span>
+  <span class="highlight">total:</span> 5000
+  <span class="highlight">Food:</span> 800
+
+<span class="highlight">worth_a_look:</span>
+  <span class="highlight">large_charge:</span> 500
+  <span class="highlight">ignore:</span> [Amazon]</code></pre>
+        <pre><code><span class="cmd">tally up --summary</span></code></pre>
+        <ul>
+            <li><strong>Budgets</strong> compare your targets with what you spent.</li>
+            <li><strong>Worth a Look</strong> lists price increases, new merchants, missing bills, category spikes and large charges in the latest month. It works without any settings.</li>
+            <li><strong>Overlapping files</strong> get a warning, because the same spending may be counted twice.</li>
+        </ul>
+        <p>See <a href="formats.html#budgets">Formats</a> for every setting.</p>
+
         <h2 id="reviewing-in-a-file"><a href="#reviewing-in-a-file" class="anchor-link">#</a>Reviewing Unknowns in a File</h2>
         <p>Everything above works by talking to your agent in prose — "all VIOC is oil change", "these three are groceries" — and that's still the whole feature; nothing below changes it. If you'd rather answer at your own pace in an editor instead of a chat transcript that scrolls away, <code>tally up</code> gives you that option too. Both work, and you can mix them freely in the same session.</p>
 
