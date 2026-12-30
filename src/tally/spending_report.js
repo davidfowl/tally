@@ -986,9 +986,9 @@ createApp({
         );
 
         // Budget bar width is capped so a 300% overspend still renders a full
-        // bar rather than overflowing its container.
+        // bar rather than overflowing its container. Refunds can make it negative.
         function budgetBarWidth(target) {
-            return Math.min(target.pct_used || 0, 100) + '%';
+            return Math.min(Math.max(target.pct_used || 0, 0), 100) + '%';
         }
 
         function budgetStatusLabel(target) {

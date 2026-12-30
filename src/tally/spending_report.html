@@ -176,15 +176,19 @@
             <div class="budget-section" data-testid="budget-section" v-if="budgetTargets.length">
                 <div class="section-header" @click="budgetsCollapsed = !budgetsCollapsed">
                     <h2>
-                        <span class="toggle">{{ budgetsCollapsed ? '▶' : '▼' }}</span>
-                        Budgets
+                        <!-- No handler of its own: the click bubbles to the header. -->
+                        <button type="button" class="section-title-btn"
+                                :aria-expanded="!budgetsCollapsed" aria-controls="budgets-body">
+                            <span class="toggle" aria-hidden="true">{{ budgetsCollapsed ? '▶' : '▼' }}</span>
+                            Budgets
+                        </button>
                         <span class="budget-headline" v-if="budgetsChecked" :class="budgetsOverCount ? 'over' : 'ok'">
                             {{ budgetsOverCount ? budgetsOverCount + ' of ' + budgetsChecked + ' over budget'
                                                 : 'all ' + budgetsChecked + ' within budget' }}
                         </span>
                     </h2>
                 </div>
-                <div class="section-content" :class="{ collapsed: budgetsCollapsed }">
+                <div class="section-content" id="budgets-body" v-show="!budgetsCollapsed">
                     <div class="budget-list">
                         <div class="budget-row" v-for="target in budgetTargets" :key="target.key"
                              :class="target.status" data-testid="budget-row">
@@ -221,12 +225,15 @@
             <div class="anomaly-section" data-testid="anomaly-section" v-if="anomalyItems.length">
                 <div class="section-header" @click="anomaliesCollapsed = !anomaliesCollapsed">
                     <h2>
-                        <span class="toggle">{{ anomaliesCollapsed ? '▶' : '▼' }}</span>
-                        Worth a Look
+                        <button type="button" class="section-title-btn"
+                                :aria-expanded="!anomaliesCollapsed" aria-controls="worth-a-look-body">
+                            <span class="toggle" aria-hidden="true">{{ anomaliesCollapsed ? '▶' : '▼' }}</span>
+                            Worth a Look
+                        </button>
                         <span class="anomaly-headline">{{ anomalyReport.latest_month }}</span>
                     </h2>
                 </div>
-                <div class="section-content" :class="{ collapsed: anomaliesCollapsed }">
+                <div class="section-content" id="worth-a-look-body" v-show="!anomaliesCollapsed">
                     <div class="anomaly-list">
                         <div class="anomaly-row" v-for="(item, i) in anomalyItems" :key="i"
                              :class="item.severity" data-testid="anomaly-row"

@@ -16,7 +16,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src'))
 
-from tally.analyzer import analyze_transactions
+from tally.analyzer import _budget_bar, analyze_transactions
 from tally.anomalies import (
     CATEGORY_SPIKE,
     LARGE_TRANSACTION,
@@ -750,6 +750,19 @@ class TestBudgetScope:
         assert problem['suggestions'] == ['Food']
 
 
+class TestBudgetEdgeCases:
+
+    @pytest.mark.parametrize('amount', [float('nan'), float('inf')])
+    @pytest.mark.parametrize('nested', [False, True])
+    def test_nan_and_infinity_are_rejected(self, amount, nested):
+        with pytest.raises(BudgetConfigError, match="Budget 'Food' must be a number"):
+            parse_budgets({'budgets': {'Food': {'amount': amount} if nested else amount}})
+
+    @pytest.mark.parametrize('pct,filled', [(-50, 0), (0, 0), (50, 7), (100, 14), (300, 14)])
+    def test_the_bar_always_has_the_same_width(self, pct, filled):
+        assert _budget_bar(pct) == '█' * filled + '░' * (14 - filled)
+
+
 class TestWorthALook:
 
     def kinds(self, transactions, today=date(2030, 1, 1)):
@@ -764,6 +777,10 @@ class TestWorthALook:
     def test_a_varying_bill_is_not_a_price_increase(self):
         assert self.kinds([txn(f'2025-{m:02d}-05', 'POWER', a, merchant='Power Co')
                            for m, a in {1: 80, 2: 110, 3: 95, 4: 130}.items()]) == []
+
+    def test_a_quarterly_charge_is_not_a_price_increase(self):
+        assert self.kinds([txn(f'2025-{m:02d}-05', 'QTR', 30 if m == 10 else 20, merchant='Quarterly')
+                           for m in (1, 4, 7, 10)]) == []
 
     def test_an_extra_shopping_trip_is_not_a_price_increase(self):
         trips = ['2025-01-05', '2025-02-05', '2025-03-05', '2025-04-05', '2025-04-19']

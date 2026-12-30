@@ -3908,6 +3908,72 @@ subcategory: Fitness
     return str(report_file)
 
 
+@pytest.fixture(scope="module")
+def running_month_report_path(tmp_path_factory):
+    """This month has only started, a refund exceeds spending, and nothing is unusual."""
+    import datetime
+    tmp_dir = tmp_path_factory.mktemp("running_month")
+    this_month = datetime.date.today().replace(day=1)
+    last_month = (this_month - datetime.timedelta(days=1)).replace(day=1)
+    (tmp_dir / "config").mkdir()
+    (tmp_dir / "card.csv").write_text(
+        "Date,Description,Amount\n"
+        f"{last_month},WHOLEFDS,40.00\n{last_month},STORE,-50.00\n{this_month},WHOLEFDS,40.00\n")
+    (tmp_dir / "config" / "settings.yaml").write_text("""title: Running month
+data_sources:
+  - name: Card
+    file: card.csv
+    format: "{date:%Y-%m-%d},{description},{amount}"
+merchants_file: config/merchants.rules
+budgets:
+  Food: 100
+  Shopping: 100
+worth_a_look: false
+""")
+    (tmp_dir / "config" / "merchants.rules").write_text("""[Whole Foods]
+match: contains("WHOLEFDS")
+category: Food
+
+[Store]
+match: contains("STORE")
+category: Shopping
+""")
+    report = tmp_dir / "report.html"
+    subprocess.run(["uv", "run", "tally", "up", "-q", "-o", str(report), "--config", str(tmp_dir / "config")],
+                   check=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return str(report)
+
+
+class TestRunningMonth:
+
+    def test_budgets_say_the_month_is_not_over(self, page: Page, running_month_report_path):
+        page.goto(f"file://{running_month_report_path}")
+        expect(page.locator(".budget-partial")).to_contain_text("isn't over yet")
+        expect(page.get_by_test_id("anomaly-section")).to_have_count(0)
+
+    def test_a_refund_leaves_the_bar_empty(self, page: Page, running_month_report_path):
+        page.goto(f"file://{running_month_report_path}")
+        row = page.get_by_test_id("budget-row").filter(has_text="Shopping")
+        expect(row).to_contain_text("-50%")
+        assert row.locator(".budget-bar-fill").bounding_box()["width"] == 0
+
+
+class TestCollapsingPanels:
+
+    @pytest.mark.parametrize("name,row", [("Budgets", "budget-row"), ("Worth a Look", "anomaly-row")])
+    def test_collapse_from_the_keyboard(self, page: Page, review_report_path, name, row):
+        page.goto(f"file://{review_report_path}")
+        button = page.get_by_role("button", name=name, exact=True)
+        rows = page.get_by_test_id(row)
+        expect(button).to_have_attribute("aria-expanded", "true")
+        button.press("Enter")
+        expect(button).to_have_attribute("aria-expanded", "false")
+        expect(rows.first).to_be_hidden()  # so Tab can't reach it
+        button.press("Space")
+        expect(button).to_have_attribute("aria-expanded", "true")
+        expect(rows.first).to_be_visible()
+
+
 class TestBudgetPanel:
     """Budget targets rendered in the HTML report."""
 

@@ -1146,7 +1146,7 @@ BUDGET_BAR_WIDTH = 14
 
 def _budget_bar(pct_used):
     """Render a progress bar for a budget, capped at 100% of the bar width."""
-    filled = int(min(pct_used, 100) / 100 * BUDGET_BAR_WIDTH)
+    filled = int(max(min(pct_used, 100), 0) / 100 * BUDGET_BAR_WIDTH)
     return '█' * filled + '░' * (BUDGET_BAR_WIDTH - filled)
 
 

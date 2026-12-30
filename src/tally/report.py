@@ -126,8 +126,12 @@ def _budgets_payload(budgets):
 
 
 def _anomalies_payload(anomalies):
-    """Shape the anomaly report for the Vue app, or None when there is nothing."""
-    if not anomalies or not anomalies.get('enabled') or not anomalies.get('anomalies'):
+    """Shape the anomaly report for the Vue app, or None when there is none.
+
+    An empty list is kept: the budgets panel needs to know whether the latest
+    month is over.
+    """
+    if not anomalies:
         return None
     from .anomalies import anomaly_report_to_dict
     return anomaly_report_to_dict(anomalies)

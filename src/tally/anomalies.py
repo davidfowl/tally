@@ -198,8 +198,11 @@ def detect_price_increases(by_merchant, latest_month, limits, fmt=_default_fmt) 
                 charges.setdefault(txn.get('month', ''), []).append(_spend(txn))
                 if txn.get('month', '') == latest_month:
                     rule = data['large'][id(txn)]
-        earlier = [charges[m] for m in sorted(charges) if m != latest_month][-MIN_MONTHS_FOR_RECURRING:]
-        if len(earlier) < MIN_MONTHS_FOR_RECURRING or len(charges.get(latest_month, [])) != 1:
+        earlier, month = [], latest_month
+        for _ in range(MIN_MONTHS_FOR_RECURRING):
+            month = _previous_month(month)
+            earlier.append(charges.get(month, []))
+        if len(charges.get(latest_month, [])) != 1:
             continue
         if any(len(month) != 1 for month in earlier):
             continue

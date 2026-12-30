@@ -21,6 +21,7 @@ latest calendar year in the data.
 """
 
 import difflib
+import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -273,7 +274,7 @@ def _parse_target(key: str, raw: Any) -> Budget:
     else:
         amount = raw
 
-    if isinstance(amount, bool) or not isinstance(amount, (int, float)):
+    if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not math.isfinite(amount):
         raise BudgetConfigError(
             f"Budget '{key}' must be a number, got: {amount!r}\n"
             f"  Example:\n"
