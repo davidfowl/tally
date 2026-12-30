@@ -34,6 +34,9 @@ DESCRIPTIONS = [
     '12345',
     'SQ *',
     'netflix.com',
+    'Straße\nShop',
+    'Straße\r\n\tShop',
+    'ACME\nWIDGETS',
 ]
 
 
@@ -53,6 +56,12 @@ def test_plain_words_suggest_contains():
 
 def test_uneven_spacing_suggests_regex():
     assert suggest_match('ACME   WIDGETS') == r'regex(r"ACME\s+WIDGETS")'
+
+
+def test_quotes_stay_literal_in_regex():
+    engine = parse_merchants(suggest_merchants_rule('Big', suggest_match('THE  "BIG" STORE')))
+    assert engine.match({'description': 'THE  "BIG" STORE', 'amount': 5}).matched
+    assert not engine.match({'description': 'THE ABIGZ STORE', 'amount': 5}).matched
 
 
 def test_legacy_csv_pattern_is_unchanged():

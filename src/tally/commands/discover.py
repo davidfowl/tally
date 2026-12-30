@@ -237,6 +237,8 @@ def suggest_match(description):
 
     def contains(text):
         escaped = text.replace('\\', '\\\\').replace('"', '\\"')
+        # A rule is one line, so line breaks from multiline CSV fields are escaped
+        escaped = escaped.replace('\n', '\\n').replace('\r', '\\r').replace('\t', '\\t')
         return f'contains("{escaped}")'
 
     words = _significant_words(description)
@@ -245,9 +247,9 @@ def suggest_match(description):
         if literal in description.upper():
             return contains(literal)
 
-        # A raw string can't hold a bare quote, so let "." stand in for it
+        # In a raw string \" keeps its backslash, and as a regex it means a literal quote
         for separator in (r'\s+', '.*'):
-            pattern = separator.join(_escape_regex(word) for word in words).replace('"', '.')
+            pattern = separator.join(_escape_regex(word) for word in words).replace('"', r'\"')
             if re.search(pattern, description, re.IGNORECASE):
                 return f'regex(r"{pattern}")'
 
