@@ -224,15 +224,23 @@ class TestGeneration:
 
 class TestHints:
 
-    def test_hints_are_deterministic_across_runs(self, tmp_path):
+    def test_hints_are_deterministic_across_runs(self, tmp_path, monkeypatch):
         txns = [make_txn(), make_txn(amount=3.46, desc='AMAZON MKTPL*NB2Q31V40')]
+        clock = iter([datetime(2025, 1, 1, 12, 0, 0), datetime(2025, 1, 1, 12, 0, 1)])
 
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return next(clock)
+
+        monkeypatch.setattr('tally.categorization.datetime', Clock)
         generate_categorization(CONFIG, str(tmp_path), txns, RULES)
         first = (tmp_path / 'categorization.yaml').read_text(encoding='utf-8')
         generate_categorization(CONFIG, str(tmp_path), txns, RULES)
         second = (tmp_path / 'categorization.yaml').read_text(encoding='utf-8')
 
-        strip_ts = lambda t: [l for l in t.splitlines() if not l.startswith('generated:')]
+        strip_ts = lambda t: [l for l in t.splitlines() if not l.strip().startswith('generated:')]
+        assert first != second
         assert strip_ts(first) == strip_ts(second)
 
     def test_occurrences_and_amount_spread(self, tmp_path):

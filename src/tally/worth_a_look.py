@@ -94,8 +94,11 @@ class WorthALook:
         names = _names(merchant, category, subcategory, tags)
         return any(entry.lower() in names or _tidy(entry) in names for entry in self.ignore)
 
-    def ignores_category(self, category: str) -> bool:
-        return category.lower() in {entry.lower() for entry in self.ignore}
+    @property
+    def has_fixed_limit(self) -> bool:
+        """Is there a limit for large charges that needs no history?"""
+        return any(rule and rule.times is None
+                   for rule in [self.large_charge, *(rule for _, rule in self.large_scopes)])
 
     def describe(self) -> Dict[str, Any]:
         """The settings in effect, in the shape settings.yaml uses."""

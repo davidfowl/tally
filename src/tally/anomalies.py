@@ -109,6 +109,22 @@ def _merchant_monthly_spend(data) -> Dict[str, float]:
     return by_month
 
 
+def _merchant_monthly_charges(data) -> Dict[str, float]:
+    """Like _merchant_monthly_spend, without refunds."""
+    by_month: Dict[str, float] = {}
+    for txn in data.get('transactions', []):
+        if _spend(txn) > 0:
+            month = txn.get('month', '')
+            by_month[month] = by_month.get(month, 0.0) + _spend(txn)
+    return by_month
+
+
+def _usual_charge(data, txn):
+    """The merchant's median charge apart from this one, None with too few to tell."""
+    others = [_spend(other) for other in data['transactions'] if other is not txn and _spend(other) > 0]
+    return median(others) if len(others) >= MIN_MONTHS_FOR_RECURRING - 1 else None
+
+
 def _latest_month_day(by_merchant) -> int:
     """Highest day-of-month seen in the most recent month of data."""
     latest_month = ''
@@ -143,6 +159,22 @@ def _group_by_name(by_merchant, settings) -> Dict[str, Dict[str, Any]]:
     for entry in grouped.values():
         entry['category'] = max(entry['categories'], key=entry['categories'].get)
     return grouped
+
+
+def _without_ignored(by_merchant, settings):
+    """The data without ignored spending, and the categories that lost some."""
+    if not settings.ignore:
+        return by_merchant, set()
+    kept, reduced = {}, set()
+    for key, data in by_merchant.items():
+        name = data.get('name') or (key[0] if isinstance(key, tuple) else str(key))
+        category = data.get('category', '')
+        transactions = [txn for txn in data.get('transactions', [])
+                        if not settings.ignores(name, category, data.get('subcategory', ''), txn.get('tags', []))]
+        if len(transactions) < len(data.get('transactions', [])):
+            reduced.add(category or 'Uncategorized')
+        kept[key] = {**data, 'transactions': transactions}
+    return kept, reduced
 
 
 def _all_ignored(data, month: str) -> bool:
@@ -192,12 +224,12 @@ def detect_price_increases(by_merchant, latest_month, limits, fmt=_default_fmt) 
         if _all_ignored(data, latest_month):
             continue
         charges: Dict[str, List[float]] = {}
-        rule = None
+        latest = rule = None
         for txn in data['transactions']:
             if _spend(txn) > 0:
                 charges.setdefault(txn.get('month', ''), []).append(_spend(txn))
                 if txn.get('month', '') == latest_month:
-                    rule = data['large'][id(txn)]
+                    latest, rule = txn, data['large'][id(txn)]
         earlier, month = [], latest_month
         for _ in range(MIN_MONTHS_FOR_RECURRING):
             month = _previous_month(month)
@@ -212,7 +244,7 @@ def detect_price_increases(by_merchant, latest_month, limits, fmt=_default_fmt) 
         if max(abs(amount - baseline) for amount in prior) > baseline * PRICE_STABLE_WITHIN:
             continue
         current = charges[latest_month][0]
-        if rule and rule.times is not None and rule.is_large(current, baseline):
+        if rule and rule.times is not None and rule.is_large(current, _usual_charge(data, latest)):
             continue  # listed as a large charge instead
 
         delta = current - baseline
@@ -276,7 +308,7 @@ def detect_missing_recurring(by_merchant, latest_month, latest_day, limits,
     previous_month = _previous_month(latest_month)
     found = []
     for name, data in by_merchant.items():
-        spend_by_month = _merchant_monthly_spend(data)
+        spend_by_month = _merchant_monthly_charges(data)
         if len(spend_by_month) < MIN_MONTHS_FOR_RECURRING:
             continue
         if latest_month in spend_by_month:
@@ -294,7 +326,7 @@ def detect_missing_recurring(by_merchant, latest_month, latest_day, limits,
         if expected and len(spend_by_month) / expected < MISSING_MIN_COVERAGE:
             continue
 
-        days = [d for d in (_day_of_month(t) for t in data.get('transactions', [])) if d]
+        days = [d for d in (_day_of_month(t) for t in data['transactions'] if _spend(t) > 0) if d]
         usual_day = median(days) if days else 1
 
         # If the charge normally lands later in the month than our data runs,
@@ -363,12 +395,13 @@ def detect_category_spikes(by_merchant, latest_month, limits, fmt=_default_fmt) 
     return found
 
 
-def detect_large_transactions(by_merchant, latest_month, fmt=_default_fmt) -> List[Anomaly]:
+def detect_large_transactions(by_merchant, latest_month, fmt=_default_fmt, compare=True) -> List[Anomaly]:
     """Large charges in the latest month.
 
     Measured against the merchant's usual charge, one is listed per merchant. A
     limit set by the user works like a budget: every charge that reaches it is
-    listed, including a merchant's first.
+    listed, including a merchant's first. ``compare=False`` leaves out the first
+    kind, for data without any history.
     """
     found = []
     for name, data in by_merchant.items():
@@ -378,6 +411,8 @@ def detect_large_transactions(by_merchant, latest_month, fmt=_default_fmt) -> Li
         for txn, amount in spends:
             rule = data['large'][id(txn)]
             if txn.get('month', '') != latest_month or not rule or id(txn) in data['ignored']:
+                continue
+            if rule.times is not None and not compare:
                 continue
             context = {'date': txn.get('date', '')}
             if rule.times is None:
@@ -389,8 +424,7 @@ def detect_large_transactions(by_merchant, latest_month, fmt=_default_fmt) -> Li
                 impact = amount
                 context['limit'] = rule.amount
             else:
-                others = [value for other, value in spends if other is not txn]
-                usual = median(others) if len(others) >= MIN_MONTHS_FOR_RECURRING - 1 else None
+                usual = _usual_charge(data, txn)
                 if not rule.is_large(amount, usual):
                     continue
                 title = f"Unusually large {name} charge"
@@ -430,25 +464,30 @@ def detect_anomalies(stats, settings=None, fmt=None, today=None) -> Dict[str, An
 
     problems = unmatched_names(settings, by_merchant)
 
-    # Comparing "this month" to history needs at least some history.
-    if len(months) < 2:
+    by_name = _group_by_name(by_merchant, settings)
+
+    # Comparing "this month" to history needs at least some history. A fixed
+    # limit for large charges does not.
+    has_history = len(months) >= 2
+    if not has_history and not settings.has_fixed_limit:
         return {'enabled': False, 'anomalies': [], 'latest_month': latest_month,
                 'latest_month_complete': month_complete, 'reason': 'not_enough_history',
                 'problems': problems}
 
-    by_name = _group_by_name(by_merchant, settings)
-
     found = []
-    if settings.new_merchant:
+    if has_history and settings.new_merchant:
         found += detect_new_merchants(by_name, latest_month, settings.new_merchant, fmt)
-    if settings.price_increase:
+    if has_history and settings.price_increase:
         found += detect_price_increases(by_name, latest_month, settings.price_increase, fmt)
-    if settings.missing_charge:
+    if has_history and settings.missing_charge:
         found += detect_missing_recurring(by_name, latest_month, latest_day, settings.missing_charge, fmt)
-    if settings.category_spike:
-        spikes = detect_category_spikes(by_merchant, latest_month, settings.category_spike, fmt)
-        found += [a for a in spikes if not settings.ignores_category(a.category)]
-    found += detect_large_transactions(by_name, latest_month, fmt)
+    if has_history and settings.category_spike:
+        kept, reduced = _without_ignored(by_merchant, settings)
+        for spike in detect_category_spikes(kept, latest_month, settings.category_spike, fmt):
+            if spike.category in reduced:
+                spike.detail += " Leaves out what you ignore."
+            found.append(spike)
+    found += detect_large_transactions(by_name, latest_month, fmt, compare=has_history)
 
     # Warnings first, then by how much money the finding represents.
     found.sort(key=lambda a: (a.severity != SEVERITY_WARN, -a.impact))
