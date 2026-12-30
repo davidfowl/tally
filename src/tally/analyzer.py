@@ -69,7 +69,8 @@ def analyze_transactions(transactions):
         'tags': set(),  # Collect all tags from matching rules
         'raw_descriptions': defaultdict(int),  # Track raw description variations
     })
-    by_month = defaultdict(float)
+    by_month = defaultdict(float)  # everything, income and transfers included
+    spending_by_month = defaultdict(float)  # adds up to spending_total
 
     # Track money flow totals (separated by transfers vs cash flow)
     income_total = 0.0
@@ -140,6 +141,7 @@ def analyze_transactions(transactions):
         by_merchant[merchant_key]['raw_descriptions'][raw_desc] += 1
 
         by_month[month_key] += effective_amount
+        spending_by_month[month_key] += cat['spending']
 
     # Calculate months active and monthly average for each merchant
     all_months = set(by_month.keys())
@@ -279,6 +281,7 @@ def analyze_transactions(transactions):
         'by_category': dict(by_category),
         'by_merchant': {k: dict(v) for k, v in by_merchant.items()},
         'by_month': dict(by_month),
+        'spending_by_month': dict(spending_by_month),
         'total': sum(t['amount'] for t in transactions),
         'count': len(transactions),
         'num_months': num_months,
@@ -621,9 +624,9 @@ def export_markdown(stats, verbose=0, category_filter=None, merchant_filter=None
         lines.append('## Monthly Breakdown\n')
         lines.append('| Month | Spending |')
         lines.append('|-------|----------|')
+        spending_by_month = stats.get('spending_by_month', {})
         for month in sorted(by_month.keys()):
-            total = by_month[month]
-            lines.append(f"| {month} | {fmt(total)} |")
+            lines.append(f"| {month} | {fmt(spending_by_month.get(month, 0))} |")
         lines.append('')
 
     # Credits/Refunds
@@ -857,13 +860,12 @@ def print_summary(stats, title=None, filter_category=None, currency_format="${am
         print("\n" + "=" * 80)
         print("MONTHLY BREAKDOWN")
         print("=" * 80)
-        print(f"\n{'Month':<12} {'Total':>14}")
+        print(f"\n{'Month':<12} {'Spending':>14}")
         print("-" * 28)
         for month in sorted(by_month.keys()):
-            total = by_month[month]
-            month_label = month  # Format: "2024-01"
-            print(f"{month_label:<12} {fmt(total):>14}")
-        avg_monthly = abs(spending_total + transfers_out) / len(by_month) if by_month else 0
+            spending = stats.get('spending_by_month', {}).get(month, 0)
+            print(f"{month:<12} {fmt(spending):>14}")
+        avg_monthly = spending_total / len(by_month)
         print("-" * 28)
         print(f"{'AVERAGE':<12} {fmt(avg_monthly):>14}/mo")
 

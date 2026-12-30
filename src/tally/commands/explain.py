@@ -13,7 +13,7 @@ from ..cli_utils import (
     print_deprecation_warnings,
 )
 from ..path_utils import resolve_data_source_paths
-from ..config_loader import load_config
+from ..config_loader import load_config, load_supplemental_sources
 from ..merchant_utils import get_all_rules, get_transforms, explain_description
 from ..analyzer import parse_amex, parse_boa, parse_generic_csv
 from ..analyzer import analyze_transactions, export_json, export_markdown, build_merchant_json
@@ -66,7 +66,12 @@ def cmd_explain(args):
 
     # Parse transactions (quietly)
     all_txns = []
+    supplemental_data = load_supplemental_sources(config, config_dir)
     for source in data_sources:
+        # Rules can look these up, but their rows aren't transactions
+        if source.get('_supplemental', False):
+            continue
+
         source_files, _ = resolve_data_source_paths(config_dir, source.get('file'))
         if not source_files:
             continue
@@ -86,7 +91,8 @@ def cmd_explain(args):
                     result = parse_generic_csv(filepath, format_spec, rules,
                                                source_name=source.get('name', 'CSV'),
                                                decimal_separator=source.get('decimal_separator', '.'),
-                                               transforms=transforms)
+                                               transforms=transforms,
+                                               data_sources=supplemental_data)
                     txns = result.transactions
                 else:
                     break
