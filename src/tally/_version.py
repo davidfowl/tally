@@ -19,8 +19,8 @@ def _latest_stable_tag(timeout: float) -> str | None:
     req = urllib.request.Request(f'{REPO_URL}/releases/latest', method='HEAD',
                                  headers={'User-Agent': f'tally/{VERSION}'})
     with urllib.request.urlopen(req, timeout=timeout) as response:
-        _, found, tag = response.geturl().partition('/releases/tag/')
-    return tag if found and tag else None
+        tag = response.geturl().partition('/releases/tag/')[2]
+    return tag or None
 
 
 def _release_notes(tag: str, timeout: float) -> str:

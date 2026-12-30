@@ -51,7 +51,8 @@ def test_stable_update_works_when_the_api_refuses(github, capsys):
     assert release['assets'] == {'tally-linux-amd64.zip':
         'https://github.com/davidfowl/tally/releases/download/v9.9.9/tally-linux-amd64.zip'}
     assert release['body'] == ''
-    assert _version.check_for_updates()['update_available']
+    found = _version.check_for_updates()
+    assert (found['update_available'], found['is_prerelease']) == (True, False)
 
 
 def test_release_notes_are_shown_when_the_api_answers(github):
@@ -70,8 +71,10 @@ def test_same_version_is_not_an_update(github):
     assert not _version.check_for_updates()['update_available']
 
 
-def test_dev_build_check_says_why_it_failed(github, capsys):
+@pytest.mark.parametrize('status', [403, 429])
+def test_dev_build_check_says_why_it_failed(github, capsys, status):
     """It used to say that no development build exists."""
+    github.status = status
     out = check(capsys, prerelease=True)
     assert '60 requests' in out
     assert 'No development build' not in out

@@ -151,6 +151,8 @@ def test_money_is_shown_in_the_configured_currency(budget):
         (['explain', 'Amazon Furniture', '--format', 'markdown'], '**YTD Total:** €2,450.50'),
         (['explain', 'MKTPLACE', '-vv'], '(1 txns, €2,451)'),
         (['discover'], 'Total: €1,050.50'),
+        (['discover'], 'Total unknown: 1 transactions, €1,050.50'),
+        (['discover', '--format', 'csv'], '# €1,050.50 (1 txns)'),
     ]:
         out = tally(budget, *args)
         assert expected in out
