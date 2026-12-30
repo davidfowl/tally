@@ -175,6 +175,15 @@ def test_monthly_spending_adds_up_to_total_spending(budget):
         '2025-01 $1,614', '2025-02 $130', '2025-03 $13', '-' * 28, 'AVERAGE $586/mo']
 
 
+def test_month_with_no_spending_shows_zero(budget):
+    """A month with only a salary, a transfer and a refund used to show all of them as spending."""
+    with open(budget / 'data/amex.csv', 'a') as f:
+        f.write('04/02/2025,PAYROLL ACME,-3000.00\n04/03/2025,CARD PAYMENT,400.00\n04/04/2025,REI RETURN,-15.00\n')
+    markdown = up(budget, '--format', 'markdown')
+    assert '| 2025-04 | $0.00 |' in markdown
+    assert '| 2025-01 | $1,614.50 |' in markdown  # other months don't change
+
+
 def test_unreadable_rows_are_reported_with_their_line(budget):
     out = lines(up(budget, '--summary', '-vv'))
     assert 'Cafe: 2 transactions (2 rows skipped)' in out

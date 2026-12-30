@@ -3749,3 +3749,57 @@ class TestChartPeekMode:
             "an exclude filter is not a chip selection"
         )
         assert state["badgeVisible"] is False
+
+
+def _generate_report(folder):
+    report = folder / "report.html"
+    result = subprocess.run(["uv", "run", "tally", "up", "-o", str(report), "--config", str(folder / "config")],
+                            capture_output=True, text=True, encoding="utf-8")
+    assert result.returncode == 0, result.stderr
+    return report
+
+
+class TestShopOrdersEndToEnd:
+    """Bank payments categorized from an orders file with amounts such as 1.299,00."""
+
+    @pytest.fixture(scope="class")
+    def orders_report(self, tmp_path_factory):
+        from .test_shop_orders import write_budget
+        return _generate_report(write_budget(tmp_path_factory.mktemp("orders")))
+
+    def test_payments_are_split_by_what_was_ordered(self, page: Page, orders_report):
+        page.goto(f"file://{orders_report}")
+        for name, total in {"Amazon Computers": "€1,299", "Amazon Furniture": "€2,451",
+                            "Amazon Books": "€25", "Amazon": "€12"}.items():
+            expect(merchant_row(page, name)).to_contain_text(total)
+
+    def test_ordered_item_can_be_searched(self, page: Page, orders_report):
+        page.goto(f"file://{orders_report}#s:laptop")
+        expect(merchant_row(page, "Amazon Computers")).to_be_visible()
+        expect(page.locator("tr.merchant-row")).to_have_count(1)
+
+
+class TestMonthlySpendingMatchesReport:
+    """The monthly table in the Markdown report and the HTML report agree on spending."""
+
+    @pytest.fixture(scope="class")
+    def budget(self, tmp_path_factory):
+        from .test_whole_budget import FILES
+        folder = tmp_path_factory.mktemp("budget")
+        for name, text in FILES.items():
+            path = folder / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        markdown = subprocess.run(
+            ["uv", "run", "tally", "up", "--format", "markdown", "--config", str(folder / "config")],
+            capture_output=True, text=True, encoding="utf-8").stdout
+        return _generate_report(folder), dict(re.findall(r"^\| (\d{4}-\d\d) \| \$([\d,.]+) \|$", markdown, re.M))
+
+    @pytest.mark.parametrize("month", ["2025-01", "2025-02", "2025-03"])
+    def test_same_month_same_spending(self, page: Page, budget, month):
+        report, by_month = budget
+        page.goto(f"file://{report}#+d:{month}")
+        expect(page.get_by_test_id("filter-chip")).to_be_visible()
+        # The HTML report shows whole dollars, rounding .50 up
+        spent = int(float(by_month[month].replace(",", "")) + 0.5)
+        expect(page.locator(".kpi-card.spending .kpi-value-primary")).to_have_text(f"${spent:,}")
