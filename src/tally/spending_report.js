@@ -827,7 +827,16 @@ const CATEGORY_COLORS = [
 // Category charts show the top N categories; the rest roll up into "Other"
 // so totals still reflect all spending
 const TOP_CATEGORY_COUNT = 10;
-const OTHER_CATEGORY_LABEL = 'Other';
+// This label is also the bucket's identity in datasets and chips, so step aside
+// when the user has a real category by that name.
+const OTHER_CATEGORY_LABEL = (() => {
+    const names = new Set(
+        Object.keys(window.spendingData?.categoryView || {}).map(name => name.toLowerCase())
+    );
+    let label = 'Other';
+    while (names.has(label.toLowerCase())) label = label === 'Other' ? 'All other' : `${label} categories`;
+    return label;
+})();
 const OTHER_CATEGORY_COLOR = '#6b7280';
 
 // Tag colors (distinct from category colors, warmer/earthier tones)
@@ -1681,11 +1690,20 @@ createApp({
         // Category names currently selected via 'category'-type include filters
         // (chip clicks, canvas clicks, or hand-typed) - the single source of
         // truth the legend chips derive their tri-state from.
-        const selectedCategoryChips = computed(() =>
+        const selectedCategoryChips = computed(() => [...new Set(
             activeFilters.value
                 .filter(f => f.type === 'category' && f.mode === 'include')
-                .map(f => f.text)
-        );
+                .map(f => canonicalCategory(f.text))
+        )]);
+
+        // Filters match categories case-insensitively, so '#+c:food' has to
+        // select the 'Food' chip and dataset too.
+        function canonicalCategory(text) {
+            const names = Object.keys(spendingData.value.categoryView || {});
+            if (names.includes(text)) return text;
+            const lower = String(text).toLowerCase();
+            return names.find(name => name.toLowerCase() === lower) || text;
+        }
 
         // Top-10 chip list for the category chart, sourced from the
         // category-exempt aggregation so it depends only on the date/text/
@@ -3011,12 +3029,13 @@ createApp({
         function applyCategorySelection(next) {
             for (let i = activeFilters.value.length - 1; i >= 0; i -= 1) {
                 const f = activeFilters.value[i];
-                if (f.type === 'category' && f.mode === 'include' && !next.includes(f.text)) {
+                if (f.type === 'category' && f.mode === 'include' && !next.includes(canonicalCategory(f.text))) {
                     activeFilters.value.splice(i, 1);
                 }
             }
+            const kept = selectedCategoryChips.value;
             for (const name of next) {
-                addFilter(name, 'category', name, 'chart');
+                if (!kept.includes(name)) addFilter(name, 'category', name, 'chart');
             }
         }
 
@@ -3302,6 +3321,7 @@ createApp({
                 if (!chart.isDatasetVisible(i)) return;
                 if (ds.ttSkip) return;
                 if (hoveredStack !== undefined && ds.stack !== undefined && ds.stack !== hoveredStack) return;
+                if (ds.ttYear !== hoveredDataset.ttYear) return;
                 const value = ds.data[dataIndex];
                 if (value === null || value === undefined) return;
                 if (chart.options.ttHideZero && Math.abs(Number(value) || 0) < 1e-9) return;
@@ -3629,25 +3649,6 @@ createApp({
             return svg;
         }
 
-        function trimTrailingZeroMonths(series, monthKeys) {
-            let lastNonZero = -1;
-            for (let i = series.length - 1; i >= 0; i--) {
-                if (Math.abs(series[i] || 0) > 0.0001) {
-                    lastNonZero = i;
-                    break;
-                }
-            }
-
-            if (lastNonZero < 0) {
-                return { series, monthKeys };
-            }
-
-            return {
-                series: series.slice(0, lastNonZero + 1),
-                monthKeys: monthKeys.slice(0, lastNonZero + 1),
-            };
-        }
-
         function trendStatement(series, monthKeys, upIsGood) {
             const len = series.length;
             const n = Math.min(12, len - 1);
@@ -3912,7 +3913,11 @@ createApp({
 
             const incomeIdx = lastActiveIndex(incomeSeries);
             const spendingIdx = lastActiveIndex(spendingSeries);
-            const cashFlowIdx = lastActiveIndex(cashFlowSeries);
+            // A month that breaks even is still active, so look for activity rather
+            // than a nonzero net.
+            const cashFlowIdx = lastActiveIndex(orderedMonthKeys.map((_, i) =>
+                Math.abs(incomeOnlySeries[i]) + Math.abs(creditsSeries[i]) + Math.abs(spendingSeries[i])
+            ));
 
             const incomeMonthKey = orderedMonthKeys[incomeIdx];
             const spendingMonthKey = orderedMonthKeys[spendingIdx];
@@ -3935,19 +3940,19 @@ createApp({
             // With a date filter on, these rows only cover the selected dates,
             // so "All Time" and "12 Month Avg" would be misleading.
             const hasDateFilter = activeFilters.value.some(
-                f => f.mode === 'include' && (f.type === 'month' || f.type === 'daterange')
+                f => f.type === 'month' || f.type === 'daterange'
             );
             const totalLabel = hasDateFilter ? 'Selected Dates' : 'All Time';
             const avgLabel = idx => hasDateFilter
                 ? `${Math.max(1, Math.min(12, idx))} Month Avg`
                 : '12 Month Avg';
 
-            function spark(series, upIsGood) {
-                const trimmed = trimTrailingZeroMonths(series, orderedMonthKeys);
-                const trend = trendStatement(trimmed.series, trimmed.monthKeys, upIsGood);
+            function spark(series, upIsGood, endIdx) {
+                const active = series.slice(0, endIdx + 1);
+                const trend = trendStatement(active, orderedMonthKeys.slice(0, endIdx + 1), upIsGood);
                 const good = trend && trend.cls === 'pos';
                 return {
-                    values: trimmed.series,
+                    values: active,
                     trend,
                     dotColor: good ? (cssVar('--accent-green') || '#4ade80') : (cssVar('--accent-red') || '#ff6b6b'),
                 };
@@ -3974,7 +3979,7 @@ createApp({
                     value: formatCurrency(incomePeriods.allTimePrimary),
                     secondaryValue: formatCurrency(incomePeriods.allTimeSecondary),
                 },
-            ], spark(incomeSeries, true), null, {
+            ], spark(incomeSeries, true, incomeIdx), null, {
                 headlineSecondary: `${formatCurrency(creditsMonth)} in credits`,
             });
 
@@ -3999,7 +4004,7 @@ createApp({
                     value: formatCurrency(spendingPeriods.allTimePrimary),
                     secondaryValue: formatCurrency(spendingPeriods.allTimeSecondary),
                 },
-            ], spark(spendingSeries, false), null, {
+            ], spark(spendingSeries, false, spendingIdx), null, {
                 headlineSecondary: `${formatCurrency(recurringMonth)} are fixed`,
                 cardTestId: 'filtered-spending-card',
                 amountTestId: 'filtered-amount',
@@ -4031,7 +4036,7 @@ createApp({
                         valueTone: cashFlowPeriods.allTimePrimary >= 0 ? 'pos' : 'neg',
                     },
                 ],
-                spark(cashFlowSeries, true),
+                spark(cashFlowSeries, true, cashFlowIdx),
                 null,
                 {
                     detailsClass: 'cashflow-details',

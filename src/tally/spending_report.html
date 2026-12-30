@@ -293,12 +293,17 @@
             <div class="details-section" :class="{ collapsed: detailsCollapsed }">
                 <div class="section-header" @click="detailsCollapsed = !detailsCollapsed">
                     <h2>
-                        <span class="toggle">{{ detailsCollapsed ? '▶' : '▼' }}</span>
-                        Transaction Details
+                        <!-- No handler of its own: the click bubbles to the header. -->
+                        <button type="button" class="section-title-btn"
+                                :aria-expanded="!detailsCollapsed"
+                                aria-controls="transaction-details-body">
+                            <span class="toggle" aria-hidden="true">{{ detailsCollapsed ? '▶' : '▼' }}</span>
+                            Transaction Details
+                        </button>
                     </h2>
                     <span class="header-count" data-testid="details-summary">{{ detailsSummary }}</span>
                 </div>
-                <div class="details-body">
+                <div class="details-body" id="transaction-details-body">
             <!-- Unified View Toggle. Two groups so they wrap cleanly on mobile:
                  view modes stay on one line, negatives + collapse drop to the next. -->
             <div class="view-toggle">

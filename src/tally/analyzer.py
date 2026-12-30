@@ -163,7 +163,7 @@ def analyze_transactions(transactions):
 
     def infer_annual_amount(txns):
         """Infer annual recurrence when payments recur ~12 months apart."""
-        month_amounts = defaultdict(list)
+        month_amounts = defaultdict(float)  # what the merchant cost that month
         for txn in txns or []:
             month_key = txn.get('month')
             amount = float(txn.get('amount', 0) or 0)
@@ -174,7 +174,7 @@ def analyze_transactions(transactions):
                 month_index = int(year_str) * 12 + int(month_str)
             except (ValueError, TypeError):
                 continue
-            month_amounts[month_index].append(amount)
+            month_amounts[month_index] += amount
 
         if len(month_amounts) < 2:
             return None
@@ -187,18 +187,13 @@ def analyze_transactions(transactions):
             return None
 
         matches = []
-        for month_idx, amounts in month_amounts.items():
+        for month_idx, amount in month_amounts.items():
             for offset in range(10, 15):
                 prior = month_amounts.get(month_idx - offset)
                 if not prior:
                     continue
-                for amount in amounts:
-                    for other_amount in prior:
-                        avg = (amount + other_amount) / 2
-                        if avg <= 0:
-                            continue
-                        if abs(amount - other_amount) / avg <= 0.2:
-                            matches.extend([amount, other_amount])
+                if abs(amount - prior) / ((amount + prior) / 2) <= 0.2:
+                    matches.extend([amount, prior])
 
         if len(matches) >= 2:
             return sum(matches) / len(matches)

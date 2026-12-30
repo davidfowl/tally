@@ -27,6 +27,7 @@ from .categorization_common import (
     SCHEMA_FILENAME,
     YAML_FILENAME,
     format_rule_label,
+    named_rule_labels,
 )
 from .inventory import INVENTORY_FILENAME, to_relative
 from .parsers import assign_transaction_keys
@@ -169,6 +170,32 @@ def _reject_unknown_fields(row, section, yaml_path):
     )
 
 
+_EDIT_FIELDS = ('category', 'tags', 'memo')
+
+
+def _reject_bad_edits(row, section, yaml_path):
+    """Fail on an `edits:` block whose content a rewrite would drop."""
+    edits = row.get('edits')
+    if edits is None:
+        return
+    if isinstance(edits, dict):
+        unknown = sorted(str(name) for name in edits if name not in _EDIT_FIELDS)
+        if not unknown:
+            return
+        problem = f"unrecognized field(s) under 'edits': {', '.join(unknown)}"
+    else:
+        problem = f"'edits' must contain named fields, not {edits!r}"
+    raise CategorizationError(
+        f"{yaml_path}: {problem}\n"
+        f"in a '{section}' row (key {row.get('key')!r}).\n"
+        f"\nOnly {', '.join(_EDIT_FIELDS)} are recognized, for example:\n"
+        f"    edits:\n"
+        f"      category: Shopping\n"
+        f"Fix it and re-run 'tally up'. The file was not modified, so nothing\n"
+        f"you typed has been lost."
+    )
+
+
 def _load_existing(yaml_path):
     """Read the previous categorization.yaml, keyed by row key.
 
@@ -214,8 +241,18 @@ def _load_existing(yaml_path):
     for section in ('unknowns', 'reviews'):
         for row in data.get(section) or []:
             if not isinstance(row, dict) or not row.get('key'):
-                continue
+                # Skipping it would drop whatever the user typed there when the
+                # file is rewritten.
+                where = f"id {row['id']}" if isinstance(row, dict) and row.get('id') else repr(row)[:80]
+                raise CategorizationError(
+                    f"{yaml_path}: a '{section}' row has no key ({where}).\n"
+                    f"\nTally uses 'key' to match your answer to its transaction. Restore\n"
+                    f"the key, or delete the whole row to have it regenerated, then\n"
+                    f"re-run 'tally up'. The file was not modified, so nothing you typed\n"
+                    f"has been lost."
+                )
             _reject_unknown_fields(row, section, yaml_path)
+            _reject_bad_edits(row, section, yaml_path)
             key = str(row['key'])
             # A hand-edited file can still list one key twice. Whatever the
             # cause, an empty row must never displace one holding an answer.
@@ -252,7 +289,7 @@ def _build_hints(txn, unknown_txns, known_by_desc, rule_lookup, currency_format,
         high = format_currency_decimal(max(amounts), currency_format)
         hints['amountSpread'] = f"{low} – {high}"
 
-    if any(a < 0 for a in amounts):
+    if txn.get('amount', 0) < 0:
         hints['refund'] = True
 
     return hints
@@ -365,11 +402,11 @@ def _build_rule_lookup(rules):
     """
     labels = defaultdict(set)
     display = {}
-    for _pattern, name, category, subcategory, _parsed, _source, tags in rules:
+    for name, label in named_rule_labels(rules):
         if not name:
             continue
         key = name.lower()
-        labels[key].add(format_rule_label(name, category, subcategory, tags))
+        labels[key].add(label)
         display.setdefault(key, name)
     return {key: (display[key], sorted(values)) for key, values in labels.items()}
 

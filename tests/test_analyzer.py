@@ -3510,6 +3510,18 @@ class TestRecurrenceClassification:
         assert merchant['recurrence'] == 'annual'
         assert merchant['recurring_monthly_cost'] == pytest.approx(((1200.0 + 1180.0) / 2) / 12, rel=1e-3)
 
+    def test_annual_cost_sums_charges_in_the_same_month(self):
+        """Two $600 charges every January cost $1,200 a year, not $600."""
+        txns = [self._txn('Span Anchor', 5.0, 2025 + i // 12, i % 12 + 1, 1) for i in range(24)]
+        for year in (2025, 2026):
+            txns.append(self._txn('Insurer', 600.0, year, 1, 5))
+            txns.append(self._txn('Insurer', 600.0, year, 1, 6))
+
+        merchant = self._merchant(analyze_transactions(txns), 'Insurer')
+
+        assert merchant['recurrence'] == 'annual'
+        assert merchant['recurring_monthly_cost'] == pytest.approx(100.0)
+
     def test_frequent_merchant_with_similar_yearly_charges_is_not_annual(self):
         """Two alike charges a year apart don't make a frequent merchant an annual bill."""
         txns = []

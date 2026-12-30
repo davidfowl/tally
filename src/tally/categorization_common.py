@@ -81,19 +81,25 @@ def rule_labels(rules):
     Returns:
         Sorted list of unique label strings, case-insensitive by merchant name.
     """
-    by_label = defaultdict(list)
-    for pattern, name, category, subcategory, _parsed, _source, tags in rules:
-        by_label[format_rule_label(name, category, subcategory, tags)].append(pattern)
-
-    labels = set()
-    for label, patterns in by_label.items():
-        distinct = sorted(set(patterns))
-        if len(distinct) < 2:
-            labels.add(label)
-            continue
-        for pattern in distinct:
-            labels.add(f"{label} | match: {pattern}")
+    labels = {label for _name, label in named_rule_labels(rules)}
     return sorted(labels, key=str.lower)
+
+
+def named_rule_labels(rules):
+    """(merchant name, label) for every rule, labels as in `rule_labels`.
+
+    Shared so the hints file only ever suggests a label the schema accepts.
+    """
+    patterns = defaultdict(set)
+    entries = []
+    for pattern, name, category, subcategory, _parsed, _source, tags in rules:
+        label = format_rule_label(name, category, subcategory, tags)
+        patterns[label].add(pattern)
+        entries.append((name, label, pattern))
+    return [
+        (name, label if len(patterns[label]) < 2 else f"{label} | match: {pattern}")
+        for name, label, pattern in entries
+    ]
 
 
 def rule_facets(rules):

@@ -3082,6 +3082,103 @@ class TestDateFilter:
         expect(page.locator("[data-testid='filter-chip']")).to_have_count(0)
 
 
+@pytest.fixture(scope="module")
+def other_category_report_path(tmp_path_factory):
+    """12 spending categories, one really named Other, and a last month that nets to zero."""
+    root = tmp_path_factory.mktemp("other_category")
+    for name in ("config", "data", "output"):
+        (root / name).mkdir()
+    cats = ["Other"] + [f"Cat{i:02d}" for i in range(11)]
+    rows, rules = [], ["[Pay]\nmatch: contains(\"PAYROLL\")\ncategory: Income\ntags: income\n"]
+    for i, cat in enumerate(cats):
+        rules.append(f"[Shop {cat}]\nmatch: contains(\"SHOP {cat.upper()} \")\ncategory: {cat}\n")
+        for year in (2025, 2026):
+            rows.append(f"01/05/{year},SHOP {cat.upper()} X,{500 - i * 20}.00")
+    rows += ["01/02/2025,PAYROLL,-9000.00", "01/02/2026,PAYROLL,-9500.00",
+             "02/02/2026,PAYROLL,-300.00", "02/03/2026,SHOP OTHER X,300.00"]
+    (root / "data" / "t.csv").write_text("Date,Description,Amount\n" + "\n".join(rows) + "\n")
+    (root / "config" / "merchants.rules").write_text("\n".join(rules))
+    (root / "config" / "settings.yaml").write_text(
+        "data_sources:\n  - name: Test\n    file: data/t.csv\n"
+        '    format: "{date},{description},{amount}"\n'
+        "merchants_file: config/merchants.rules\n"
+    )
+    report = root / "output" / "report.html"
+    result = subprocess.run(
+        ["uv", "run", "tally", "run", "-o", str(report), str(root / "config")],
+        capture_output=True, text=True,
+        cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    )
+    if result.returncode != 0:
+        pytest.fail(f"Failed to generate report: {result.stderr}")
+    return str(report)
+
+
+# Dataset name, visibility and total for the n-th chart canvas on the page.
+CHART_SERIES = """n => {
+    const chart = Chart.getChart(document.querySelectorAll('canvas')[n]);
+    return chart.data.datasets.map((d, i) => ({
+        label: d.label, visible: chart.isDatasetVisible(i), total: d.data.reduce((a, b) => a + (b || 0), 0)
+    }));
+}"""
+
+
+class TestChartEdgeCases:
+    def _series(self, page, n=0):
+        page.wait_for_function("() => Chart.getChart(document.querySelectorAll('canvas')[0])")
+        return page.evaluate(CHART_SERIES, n)
+
+    def test_real_other_category_is_not_the_remainder(self, page: Page, other_category_report_path):
+        page.goto(f"file://{other_category_report_path}")
+        series = {s["label"]: s["total"] for s in self._series(page)}
+        # 500 + 500 + 300 of its own; Cat09 and Cat10 fall outside the top ten.
+        assert series["Other"] == pytest.approx(1300)
+        assert series["All other"] == pytest.approx(2 * (300 + 280))
+        expect(page.locator("#cat-legend-chips button", has_text=re.compile("^Other$"))).to_be_enabled()
+
+    def test_lowercase_category_hash_shows_its_series(self, page: Page, other_category_report_path):
+        page.goto(f"file://{other_category_report_path}#+c:cat00")
+        assert [s["label"] for s in self._series(page) if s["visible"]] == ["Cat00"]
+
+        # Turning that chip off removes the lowercase filter.
+        page.locator("#cat-legend-chips button", has_text="Cat00").click()
+        expect(page.get_by_test_id("filter-chip")).to_have_count(0)
+
+    def test_break_even_month_is_the_latest_cash_flow(self, page: Page, other_category_report_path):
+        page.goto(f"file://{other_category_report_path}")
+        card = page.get_by_test_id("cashflow-card")
+        expect(card.locator("h4")).to_have_text("Feb, '26 Cash Flow")
+        expect(page.get_by_test_id("cashflow-amount")).to_have_text("$0")
+
+    def test_compare_years_tooltip_covers_one_year(self, page: Page, other_category_report_path):
+        page.goto(f"file://{other_category_report_path}")
+        panel = page.locator("#chart-panel-cash")
+        panel.scroll_into_view_if_needed()
+        panel.get_by_label("Compare years").check()
+        page.wait_for_function("""() => Chart.getChart(
+            document.querySelector('#chart-panel-cash canvas')).data.datasets.some(d => d.ttYear)""")
+        page.evaluate("""() => {
+            const chart = Chart.getChart(document.querySelector('#chart-panel-cash canvas'));
+            const i = chart.data.datasets.findIndex(d => d.label === 'Income' && String(d.ttYear) === '2025');
+            chart.tooltip.setActiveElements([{ datasetIndex: i, index: 0 }], { x: 0, y: 0 });
+            chart.update('none');
+        }""")
+        tip = page.locator("#ext-tooltip")
+        expect(tip).to_contain_text("2025")
+        expect(tip).to_contain_text("$9,000")
+        expect(tip).not_to_contain_text("$9,500")
+
+    def test_transaction_details_toggle_works_from_keyboard(self, page: Page, other_category_report_path):
+        page.goto(f"file://{other_category_report_path}")
+        button = page.get_by_role("button", name="Transaction Details")
+        expect(button).to_have_attribute("aria-expanded", "true")
+        button.focus()
+        page.keyboard.press("Enter")
+        expect(button).to_have_attribute("aria-expanded", "false")
+        page.keyboard.press("Space")
+        expect(button).to_have_attribute("aria-expanded", "true")
+
+
 class TestKpiLayoutAndLabels:
     """KPI cards stay readable on phones and don't mislabel filtered totals."""
 
@@ -3098,6 +3195,10 @@ class TestKpiLayoutAndLabels:
         expect(card).to_contain_text("Selected Dates")
         expect(card).not_to_contain_text("All Time")
         expect(card).not_to_contain_text("12 Month Avg")
+
+        # An excluded month still narrows the totals.
+        page.get_by_test_id("filter-chip").first.click()
+        expect(card).to_contain_text("Selected Dates")
 
     @pytest.mark.parametrize("width", [360, 390, 768, 1024])
     def test_header_and_kpi_text_do_not_collide(self, page: Page, report_path, width):

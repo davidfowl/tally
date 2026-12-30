@@ -407,6 +407,56 @@ class TestMerge:
         assert row['useRule'] == '[Valvoline] Auto / Maintenance'
 
 
+class TestInvalidAnswersAreNeverDropped:
+    """A row tally can't carry forward must stop the run, not vanish on rewrite."""
+
+    @pytest.mark.parametrize('old, new, expected', [
+        ('    edits:\n      category: \n', '    edits:\n      catgeory: Shopping\n', 'catgeory'),
+        ('    edits:\n      category: \n      tags: []\n      memo: ""\n', '    edits: Shopping\n', "'edits'"),
+        (None, None, 'no key'),
+    ])
+    def test_bad_row_raises_and_leaves_the_file_alone(self, tmp_path, old, new, expected):
+        generate_categorization(CONFIG, str(tmp_path), [make_txn()], RULES)
+        path = tmp_path / 'categorization.yaml'
+        text = path.read_text(encoding='utf-8')
+        if old is None:
+            key = rows_of(path)[0]['key']
+            old, new = f'    key: "{key}"\n', ''
+        assert old in text
+        broken = text.replace(old, new).replace('    newRule: ""', '    newRule: "Books"')
+        path.write_text(broken, encoding='utf-8')
+
+        with pytest.raises(CategorizationError, match=expected):
+            generate_categorization(CONFIG, str(tmp_path), [make_txn()], RULES)
+
+        assert path.read_text(encoding='utf-8') == broken
+
+
+class TestHintAccuracy:
+    def test_refund_flag_is_per_transaction(self, tmp_path):
+        """A purchase isn't a refund because a later refund shares its description."""
+        txns = [make_txn(amount=50.0, desc='SHOP 1'), make_txn(amount=-50.0, desc='SHOP 1')]
+        generate_categorization(CONFIG, str(tmp_path), txns, RULES)
+
+        hints = hints_of(tmp_path)
+        by_amount = {row['amount']: hints[row['id']] for row in rows_of(tmp_path / 'categorization.yaml')}
+        refunds = [amount for amount, hint in by_amount.items() if hint.get('refund')]
+        assert len(by_amount) == 2
+        assert len(refunds) == 1 and '-' in refunds[0]
+
+    def test_rules_differing_only_by_match_are_not_one_answer(self, tmp_path):
+        """The bare label isn't in the schema, so it must not be suggested."""
+        rules = [
+            ('contains("VIOC")', 'Valvoline', 'Auto', 'Maintenance', None, 'user', []),
+            ('contains("OIL")', 'Valvoline', 'Auto', 'Maintenance', None, 'user', []),
+        ]
+        generate_categorization(CONFIG, str(tmp_path), [make_txn(desc='VALVOLINE 12')], rules)
+
+        nearest = next(iter(hints_of(tmp_path).values()))['nearest'][0]
+        assert nearest['rules'] == 2
+        assert 'useRule' not in nearest
+
+
 class TestDisabledGeneration:
     """Turning generation off must not delete answers, or leave them silently stale."""
 
