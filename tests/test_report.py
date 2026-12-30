@@ -84,3 +84,19 @@ def test_report_uses_stable_unambiguous_merchant_ids(tmp_path):
     assert len(first_category_merchants) == 2
     assert set(first_category_merchants) == set(second_category_merchants)
     assert set(first_section_merchants) == set(first_category_merchants)
+
+
+def test_data_through_uses_the_year(tmp_path):
+    """A December charge from an earlier year must not beat a later June one."""
+    merchant = merchant_data('Shop', 'Shopping', 'General', 10)
+    merchant['transactions'] = [
+        {**merchant['transactions'][0], 'date': day, 'month': month}
+        for day, month in [('12/28', '2025-12'), ('06/28', '2026-06'), ('06/03', '2026-06')]
+    ]
+    stats = {
+        'by_merchant': {('Shop', 'Shopping', 'General'): merchant},
+        'num_months': 2,
+    }
+    output = tmp_path / 'report.html'
+    write_summary_file_vue(stats, str(output))
+    assert extract_spending_data(output)['dataThrough'] == '2026-06-28'

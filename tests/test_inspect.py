@@ -1,6 +1,8 @@
 """Tests for inspect command - CSV sniffing and column analysis."""
 
+import argparse
 import csv
+import re
 import pytest
 import tempfile
 import os
@@ -10,7 +12,9 @@ from tally.commands.inspect import (
     _analyze_columns,
     _analyze_amount_column_detailed,
     _detect_currency_symbol,
+    cmd_inspect,
 )
+from tally.format_parser import parse_format_string
 
 
 class TestDetectColumnType:
@@ -948,3 +952,37 @@ class TestAutoDetectCsvFormat:
             assert spec.delimiter == '\t'
         finally:
             os.unlink(tmpfile)
+
+
+class TestSuggestedAmountSign:
+    """inspect must not suggest a format that turns spending into income (#86)."""
+
+    def _formats(self, tmp_path, capsys, amounts):
+        path = tmp_path / 'bank.csv'
+        path.write_text('Date,Description,Amount\n' + ''.join(
+            f'01/{day:02d}/2025,MERCHANT {day},{amount}\n' for day, amount in enumerate(amounts, 1)))
+        cmd_inspect(argparse.Namespace(file=str(path), rows=5))
+        out = capsys.readouterr().out
+        formats = re.findall(r'^\s+format: "(.*)"$', out, re.MULTILINE)
+        for fmt in formats:
+            parse_format_string(fmt)  # every printed format must be usable as is
+        return formats, out
+
+    def test_negative_debits_suggest_negated_amount(self, tmp_path, capsys):
+        formats, out = self._formats(tmp_path, capsys, ['-4.50', '-52.10', '-31.00', '2000.00'])
+        assert [f.split(', ')[-1] for f in formats] == ['{-amount}', '{amount}']
+        assert '3 of 4 amounts are negative' in out
+
+    def test_mostly_positive_keeps_amount_and_offers_alternative(self, tmp_path, capsys):
+        formats, out = self._formats(tmp_path, capsys, ['4.50', '52.10', '31.00', '-20.00'])
+        assert [f.split(', ')[-1] for f in formats] == ['{amount}', '{-amount}']
+        assert 'only 1 of 4 amounts are negative' in out
+
+    def test_even_split_says_to_check(self, tmp_path, capsys):
+        formats, out = self._formats(tmp_path, capsys, ['4.50', '-52.10'])
+        assert [f.split(', ')[-1] for f in formats] == ['{amount}', '{-amount}']
+        assert 'check which ones are spending' in out
+
+    def test_all_positive_has_one_suggestion(self, tmp_path, capsys):
+        formats, _ = self._formats(tmp_path, capsys, ['4.50', '52.10'])
+        assert [f.split(', ')[-1] for f in formats] == ['{amount}']

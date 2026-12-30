@@ -48,6 +48,9 @@ def merchant_row(page: Page, merchant_name: str):
     ).first
 
 
+MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+
 @pytest.fixture(autouse=True)
 def _expand_categories_after_navigation(page: Page):
     """Category sections default to collapsed on a fresh load ("Save Layout
@@ -171,6 +174,14 @@ class TestUINavigation:
         """Report loads and shows correct title."""
         page.goto(f"file://{report_path}")
         expect(page.get_by_test_id("report-title")).to_contain_text("2024 Financial Report")
+
+    def test_footer_shows_full_data_through_date(self, page: Page, report_path):
+        """The footer date includes the year and is the latest transaction."""
+        page.goto(f"file://{report_path}")
+        latest = page.evaluate("window.spendingData.dataThrough")
+        year, month, day = latest.split("-")
+        expected = f"{MONTHS[int(month) - 1]} {int(day)}, {year}"
+        expect(page.locator("footer")).to_contain_text(f"Data through {expected}")
 
     def test_cashflow_card_displayed(self, page: Page, report_path):
         """Cash flow card shows spending total in the filtered view."""

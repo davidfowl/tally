@@ -154,28 +154,35 @@ def cmd_inspect(args):
         if spec.delimiter:
             print(f"  - Delimiter: {repr(spec.delimiter)}")
 
+        # Analyze amount signs first: they decide which amount token to suggest
+        analysis = _analyze_amount_column_detailed(filepath, spec.amount_column, has_header=True, dialect=dialect)
+
         # Build suggested format string
         max_col = max(spec.date_column, spec.description_column, spec.amount_column)
 
-        cols = []
-        for i in range(max_col + 1):
-            if i == spec.date_column:
-                cols.append(f'{{date:{spec.date_format}}}')
-            elif i == spec.description_column:
-                cols.append('{description}')
-            elif i == spec.amount_column:
-                cols.append('{amount}')
-            else:
-                cols.append('{_}')
+        def build_format(amount_token):
+            cols = []
+            for i in range(max_col + 1):
+                if i == spec.date_column:
+                    cols.append(f'{{date:{spec.date_format}}}')
+                elif i == spec.description_column:
+                    cols.append('{description}')
+                elif i == spec.amount_column:
+                    cols.append(amount_token)
+                else:
+                    cols.append('{_}')
+            return ', '.join(cols)
 
-        format_str = ', '.join(cols)
+        suggested, alternative, reason = _suggest_amount_token(analysis)
         print(f"\n  Suggested format string:")
-        print(f'    format: "{format_str}"')
+        print(f'    format: "{build_format(suggested)}"')
         if spec.delimiter:
             print(f'    delimiter: "{spec.delimiter}"')
+        if alternative:
+            print(f"\n  {reason}")
+            print("  tally expects money you spend to be positive. If this file is the other way round, use:")
+            print(f'    format: "{build_format(alternative)}"')
 
-        # Analyze amount patterns - detailed analysis with both signs
-        analysis = _analyze_amount_column_detailed(filepath, spec.amount_column, has_header=True, dialect=dialect)
         if analysis:
             print("\n" + "=" * 70)
             print("Amount Distribution:")
@@ -315,6 +322,32 @@ def _detect_file_format(filepath):
         result['issues'].append("Could not determine file format")
 
     return result
+
+
+def _suggest_amount_token(analysis):
+    """Pick the amount token for the suggested format from the signs in the file.
+
+    Most rows in a bank or card export are spending, so the more common sign is
+    taken to be spending, and tally needs spending to be positive.
+
+    Returns (suggested, alternative, reason). alternative and reason are None when
+    the file has no negative amounts, because there is nothing to choose between.
+    """
+    if not analysis or analysis['negative_count'] == 0:
+        return '{amount}', None, None
+
+    negative = analysis['negative_count']
+    total = negative + analysis['positive_count']
+    if negative * 2 > total:
+        return ('{-amount}', '{amount}',
+                f"{{-amount}} flips the sign: {negative} of {total} amounts are negative, "
+                "so spending looks negative in this file.")
+    return ('{amount}', '{-amount}',
+            f"{{amount}} keeps the sign: only {negative} of {total} amounts are negative, "
+            "so they look like refunds or payments."
+            if negative * 2 < total else
+            f"{{amount}} keeps the sign: {negative} of {total} amounts are negative, "
+            "so check which ones are spending.")
 
 
 def _analyze_amount_patterns(filepath, amount_col, has_header=True, delimiter=None, max_rows=1000):

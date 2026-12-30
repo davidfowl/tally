@@ -114,6 +114,11 @@ function monthKeyLabel(key) {
     const parts = key.split('-');
     return MONTH_NAMES_SHORT[parseInt(parts[1], 10) - 1] + ' ' + parts[0];
 }
+// 'YYYY-MM-DD' -> 'Mon D, YYYY'
+function isoDateLabel(iso) {
+    const parts = iso.split('-');
+    return MONTH_NAMES_SHORT[parseInt(parts[1], 10) - 1] + ' ' + parseInt(parts[2], 10) + ', ' + parts[0];
+}
 function quarterMonthKeys(year, q) {
     const startM = (q - 1) * 3 + 1;
     return [startM, startM + 1, startM + 2].map(m => year + '-' + pad2(m));
@@ -903,6 +908,10 @@ createApp({
         // default - two different fallbacks is what made the mounted app
         // rename a report that the loading shell had already titled.
         const title = computed(() => spendingData.value.title || 'Tally Spending Analysis');
+        const dataThroughLabel = computed(() => {
+            const iso = spendingData.value.dataThrough;
+            return iso ? isoDateLabel(iso) : 'present';
+        });
         const subtitle = computed(() => {
             const data = spendingData.value;
             const sources = data.sources || [];
@@ -5384,7 +5393,7 @@ createApp({
             // Refs
             kpiGrid, categoryTrendChart, cashFlowTrendChart, fixedVariableChart, volatilityChart,
             // Computed
-            spendingData, title, subtitle,
+            spendingData, title, subtitle, dataThroughLabel,
             visibleSections, filteredCategoryView, positiveCategoryView, subcategoryGroupedView, creditMerchants, filteredSectionView, positiveSectionView, hasSections, negativeTotalsCount,
             sectionTotals, grandTotal, grossSpending, creditsTotal, uncategorizedTotal,
             numFilteredMonths, filteredAutocomplete, availableMonths,
