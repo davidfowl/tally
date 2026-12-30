@@ -92,7 +92,7 @@ class WorthALook:
         if not self.ignore:
             return False
         names = _names(merchant, category, subcategory, tags)
-        return any(entry.lower() in names for entry in self.ignore)
+        return any(entry.lower() in names or _tidy(entry) in names for entry in self.ignore)
 
     def ignores_category(self, category: str) -> bool:
         return category.lower() in {entry.lower() for entry in self.ignore}
@@ -118,6 +118,12 @@ def _describe_rule(rule: Optional[LargeRule]):
     if rule is None:
         return False
     return rule.amount if rule.times is None else {'times': rule.times, 'amount': rule.amount}
+
+
+def _tidy(name: str) -> str:
+    """'Food / Groceries' and 'tag: business' mean the same without the spaces."""
+    name = '/'.join(part.strip() for part in name.lower().split('/'))
+    return TAG_PREFIX + name[len(TAG_PREFIX):].strip() if name.startswith(TAG_PREFIX) else name
 
 
 def _names(merchant, category, subcategory, tags) -> set:
@@ -271,9 +277,10 @@ def unmatched_names(settings: WorthALook, by_merchant) -> List[Dict[str, Any]]:
     for where, name, known in (
             [('large_charge', s.key, others) for s, _ in settings.large_scopes]
             + [('ignore', n, {**merchants, **others}) for n in settings.ignore]):
-        lookup = '/'.join(part.strip() for part in name.split('/')).lower().replace('tag: ', TAG_PREFIX)
+        lookup = _tidy(name)
         if lookup in known or name.lower() in known:
             continue
         close = difflib.get_close_matches(lookup, list(known), n=3, cutoff=0.6)
-        problems.append({'setting': where, 'name': name, 'suggestions': [known[c] for c in close]})
+        problems.append({'setting': where, 'name': name, 'suggestions': [known[c] for c in close],
+                         'is_merchant': name.lower() in merchants})
     return problems

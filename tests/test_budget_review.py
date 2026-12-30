@@ -911,7 +911,8 @@ class TestWorthALookSettings:
 
     @pytest.mark.parametrize('name,hidden', [
         ('whole foods', {'Whole Foods'}), ('Food', {'Whole Foods', 'Sushi Bar'}),
-        ('Food/Restaurant', {'Sushi Bar'}), ('tag:business', {'Desk Shop'})])
+        ('Food/Restaurant', {'Sushi Bar'}), ('tag:business', {'Desk Shop'}),
+        ('Food / Restaurant', {'Sushi Bar'}), ('tag: Business', {'Desk Shop'})])
     def test_ignore(self, june, name, hidden):
         everyone = {s for _, s, _ in self.found(june, large_charge=200)}
         assert everyone - {s for _, s, _ in self.found(june, large_charge=200, ignore=[name])} >= hidden
@@ -972,11 +973,13 @@ class TestWorthALookSettings:
   large_charge:
     Food: 500
     Fod: 5
+    Whole Foods: 5
 """))
         result = run_tally('up', '--format', 'json', '--config', config)
         items = json.loads(result.stdout)['anomalies']['items']
         assert ('large_transaction', 600) in [(i['kind'], i['amount']) for i in items]
         assert "Warning: 'Fod' in worth_a_look.large_charge matched no transactions. Did you mean: Food?" in result.stderr
+        assert "'Whole Foods' in worth_a_look.large_charge is a merchant. Use total, a category" in result.stderr
         diag = run_tally('diag', '--config', config).stdout
         assert 'Food: 500' in diag and 'total: times 3, amount 100' in diag
 

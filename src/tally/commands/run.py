@@ -296,6 +296,10 @@ def cmd_run(args):
     # mid-month review is not flattered by the partial month's low spend.
     anomaly_report = detect_anomalies(stats, config.get('_worth_a_look'), fmt=fmt_money)
     for problem in anomaly_report.get('problems', []):
+        if problem['is_merchant']:
+            print(f"Warning: '{problem['name']}' in worth_a_look.{problem['setting']} is a merchant. "
+                  f"Use total, a category, Category/Subcategory or tag:<name>.", file=sys.stderr)
+            continue
         hint = f" Did you mean: {', '.join(problem['suggestions'])}?" if problem['suggestions'] else ''
         print(f"Warning: '{problem['name']}' in worth_a_look.{problem['setting']} matched no transactions.{hint}",
               file=sys.stderr)
