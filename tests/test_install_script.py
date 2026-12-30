@@ -23,15 +23,17 @@ OLD = '#!/bin/bash\necho "tally 0.1.0"\n'
 
 FAKE_CURL = '''#!/bin/bash
 [[ -n "${FAKE_OFFLINE:-}" ]] && exit 22
+echo "$*" >> "$TMPDIR/requests"
+if [[ "$*" == *api.github.com* ]]; then echo "rate limited" >&2; exit 22; fi
 out=""
 for ((i = 1; i <= $#; i++)); do
     if [[ "${!i}" == "-o" ]]; then j=$((i + 1)); out="${!j}"; fi
 done
-if [[ -n "$out" ]]; then
+if [[ "$*" == *releases/latest* ]]; then
+    printf '%s' "${FAKE_LATEST:-https://github.com/davidfowl/tally/releases/tag/v9.9.9}"
+else
     [[ -n "${FAKE_DOWNLOAD_FAILS:-}" ]] && exit 22
     cp "$FAKE_ZIP" "$out"
-else
-    echo '  "tag_name": "v9.9.9",'
 fi
 '''
 
@@ -82,11 +84,11 @@ class Machine:
         with zipfile.ZipFile(self.zip, 'w') as z:
             z.writestr('tally', program)
 
-    def install(self, on_path=(), **env):
+    def install(self, on_path=(), args=(), **env):
         path = os.pathsep.join([str(self.fakes), *map(str, on_path), '/usr/bin', '/bin'])
         full = {'HOME': str(self.home), 'TMPDIR': str(self.tmp), 'PATH': path,
                 'FAKE_ZIP': str(self.zip), 'SHELL': '/bin/bash', **env}
-        args = ['104'] if self.script == 'install-pr.sh' else []
+        args = ['104'] if self.script == 'install-pr.sh' else args
         return subprocess.run(['bash', str(DOCS / self.script), *args],
                               env=full, capture_output=True, text=True)
 
@@ -108,6 +110,25 @@ def test_fresh_install(machine):
     assert 'Moved tally' not in result.stdout
     assert not (machine.home / '.tally').exists()
     assert [p.name for p in machine.new.parent.iterdir()] == ['tally']
+
+
+@pytest.mark.parametrize('args,version', [([], 'v9.9.9'), (['--prerelease'], 'dev')])
+def test_downloads_the_right_release_without_the_rate_limited_api(tmp_path, args, version):
+    """The API refuses after 60 requests an hour from one network, which failed installs."""
+    machine = Machine(tmp_path, 'install.sh')
+    result = machine.install(args=args)
+    assert result.returncode == 0, result.stderr
+    requests = (machine.tmp / 'requests').read_text()
+    assert f'/davidfowl/tally/releases/download/{version}/tally-' in requests
+    assert 'api.github.com' not in requests
+
+
+def test_no_release_found_is_a_clear_error(tmp_path):
+    machine = Machine(tmp_path, 'install.sh')
+    result = machine.install(FAKE_LATEST='https://github.com/davidfowl/tally/releases')
+    assert result.returncode != 0
+    assert 'Could not determine latest version' in result.stderr
+    assert not machine.new.exists()
 
 
 def test_moves_from_old_location(machine):

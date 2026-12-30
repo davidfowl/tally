@@ -57,10 +57,13 @@ get_release_version() {
         # Dev prerelease always uses 'dev' tag - no API call needed
         echo "dev"
     else
-        # Get latest stable release
-        curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" |
-            grep '"tag_name":' |
-            sed -E 's/.*"([^"]+)".*/\1/'
+        # The latest release page redirects to .../releases/tag/<version>. The API would
+        # work too, but it refuses after 60 requests an hour from the same network.
+        local url
+        url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest") || return 0
+        if [[ "$url" == */releases/tag/* ]]; then
+            echo "${url##*/}"
+        fi
     fi
 }
 
