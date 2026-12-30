@@ -40,6 +40,11 @@ def cmd_explain(args):
     except FileNotFoundError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
+    except ValueError as e:
+        # Format validation errors from config_loader
+        print(f"Error: {e}", file=sys.stderr)
+        print(f"\nRun 'tally diag --config {config_dir}' for more details.", file=sys.stderr)
+        sys.exit(1)
 
     # Check for deprecated settings
     check_deprecated_description_cleaning(config)
@@ -698,6 +703,14 @@ def _get_matching_views(data, views_config, num_months):
     return matches
 
 
+def _transaction_date(txn):
+    """Full YYYY-MM-DD date; 'date' alone is MM/DD, so it can't be sorted across years."""
+    month, date = txn.get('month', ''), txn.get('date', '')
+    if month and '/' in date:
+        return f"{month}-{date.split('/')[1]}"
+    return date
+
+
 def _print_merchant_explanation(name, data, output_format, verbose, num_months, views_config=None):
     """Print explanation for a single merchant."""
     import json
@@ -705,11 +718,11 @@ def _print_merchant_explanation(name, data, output_format, verbose, num_months, 
     # Get matching views
     merchant_json = _build_merchant_explanation_json(name, data, verbose, num_months, views_config)
     matching_views = merchant_json['views']
+    reasoning = data.get('reasoning', {})
 
     if output_format == 'json':
         print(json.dumps(merchant_json, indent=2))
     elif output_format == 'markdown':
-        reasoning = data.get('reasoning', {})
         print(f"## {name}")
         print(f"**Category:** {data.get('category', '')} > {data.get('subcategory', '')}")
         print(f"**Monthly Value:** ${data.get('monthly_value', 0):.2f}")
@@ -815,10 +828,10 @@ def _print_merchant_explanation(name, data, output_format, verbose, num_months, 
             if transactions:
                 print()
                 print(f"  Transactions ({len(transactions)}):")
-                sorted_txns = sorted(transactions, key=lambda x: x.get('date', ''), reverse=True)
+                sorted_txns = sorted(transactions, key=_transaction_date, reverse=True)
                 display_txns = sorted_txns if verbose >= 2 else sorted_txns[:10]
                 for txn in display_txns:
-                    date = txn.get('date', '')
+                    date = _transaction_date(txn)
                     amount = txn.get('amount', 0)
                     desc = txn.get('description', txn.get('raw_description', ''))[:40]
                     # Show refunds in green

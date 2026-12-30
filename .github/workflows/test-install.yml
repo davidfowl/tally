@@ -5,10 +5,14 @@ on:
   push:
     paths:
       - 'docs/install.sh'
+      - 'docs/install-pr.sh'
+      - '.github/workflows/test-install.yml'
       - 'docs/install.ps1'
   pull_request:
     paths:
       - 'docs/install.sh'
+      - 'docs/install-pr.sh'
+      - '.github/workflows/test-install.yml'
       - 'docs/install.ps1'
 
 jobs:
@@ -29,13 +33,28 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Set up an install at the old location
+        run: |
+          mkdir -p ~/.tally/bin
+          printf '#!/bin/bash\necho old\n' > ~/.tally/bin/tally
+          chmod +x ~/.tally/bin/tally
+
       - name: Run install script
         run: bash docs/install.sh
 
       - name: Verify installation
         run: |
-          ~/.tally/bin/tally version
-          ~/.tally/bin/tally --help
+          ~/.local/bin/tally version
+          ~/.local/bin/tally --help
+          test ! -e ~/.tally
+
+      - name: Verify tally is on PATH
+        run: test "$(command -v tally)" = "$HOME/.local/bin/tally"
+
+      - name: Install again over the top
+        run: |
+          bash docs/install.sh
+          ~/.local/bin/tally version
 
   test-windows:
     runs-on: windows-latest

@@ -8,7 +8,7 @@ set -e
 #   brew install gh && gh auth login
 
 REPO="davidfowl/tally"
-INSTALL_DIR="${INSTALL_DIR:-$HOME/.tally/bin}"
+INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 TMPDIR="${TMPDIR:-/tmp}"
 
 # Colors
@@ -82,6 +82,52 @@ Check https://github.com/${REPO}/pull/${pr_number}/checks"
     echo "$run_id"
 }
 
+# Put the new binary in place, but only once it has proven that it runs
+place_binary() {
+    local new_binary="$1"
+    local target="${INSTALL_DIR}/tally"
+    local staged="${INSTALL_DIR}/.tally-new-$$"
+
+    mkdir -p "$INSTALL_DIR"
+    if [[ -d "$target" ]]; then
+        error "${target} is a folder. Move it, or set INSTALL_DIR to install somewhere else."
+    fi
+
+    mv "$new_binary" "$staged"
+    chmod +x "$staged"
+    if ! "$staged" version; then
+        rm -f "$staged"
+        error "The downloaded tally doesn't run on this machine. Nothing was changed."
+    fi
+
+    if [[ -L "$target" ]]; then
+        warn "Replacing the link ${target} (it pointed to $(readlink "$target"))"
+    fi
+    mv -f "$staged" "$target"
+}
+
+# Earlier versions installed to ~/.tally/bin. Remove that copy so there is only one
+# tally. PATH lines in shell config files are left alone: they are harmless.
+remove_old_install() {
+    local old_dir="$HOME/.tally/bin"
+
+    if [[ "$INSTALL_DIR" != "$HOME/.local/bin" || ! -f "${old_dir}/tally" ]]; then
+        return 0
+    fi
+    # Same file through a symlinked folder: removing it would remove the new one
+    if [[ "${old_dir}/tally" -ef "${INSTALL_DIR}/tally" ]]; then
+        return 0
+    fi
+
+    if ! rm -f "${old_dir}/tally" "${old_dir}/tally.bak"; then
+        warn "Could not remove the old copy at ${old_dir}/tally. Delete it yourself."
+        return 0
+    fi
+    rmdir "$old_dir" "$HOME/.tally" 2>/dev/null || true
+    info "Moved tally from ${old_dir} to ${INSTALL_DIR}"
+    echo "If this terminal can't find tally, open a new one."
+}
+
 main() {
     local pr_number="$1"
 
@@ -122,21 +168,19 @@ Check https://github.com/${REPO}/actions/runs/${RUN_ID}"
     unzip -q "${DOWNLOAD_PATH}/${ARTIFACT_NAME}.zip" -d "${DOWNLOAD_PATH}"
 
     # Install
-    mkdir -p "$INSTALL_DIR"
-    mv "${DOWNLOAD_PATH}/tally" "${INSTALL_DIR}/tally"
-    chmod +x "${INSTALL_DIR}/tally"
+    place_binary "${DOWNLOAD_PATH}/tally"
 
     # Cleanup
     rm -rf "$DOWNLOAD_PATH"
 
-    # Verify installation
     info "Successfully installed tally from PR #${pr_number}!"
-    "${INSTALL_DIR}/tally" version
 
     # Add to PATH if not already there
     if [[ ":$PATH:" != *":${INSTALL_DIR}:"* ]]; then
         add_to_path
     fi
+
+    remove_old_install
 }
 
 # Detect shell and add to appropriate config file
@@ -147,6 +191,12 @@ add_to_path() {
     local config_file=""
     local path_line=""
 
+    # Write $HOME rather than its value, so the line survives a moved home folder
+    local dir="$INSTALL_DIR"
+    if [[ "$dir" == "$HOME"/* ]]; then
+        dir="\$HOME${dir#"$HOME"}"
+    fi
+
     case "$shell_name" in
         bash)
             if [[ -f "$HOME/.bashrc" ]]; then
@@ -156,20 +206,20 @@ add_to_path() {
             else
                 config_file="$HOME/.bashrc"
             fi
-            path_line='export PATH="$HOME/.tally/bin:$PATH"'
+            path_line="export PATH=\"${dir}:\$PATH\""
             ;;
         zsh)
             config_file="${ZDOTDIR:-$HOME}/.zshrc"
-            path_line='export PATH="$HOME/.tally/bin:$PATH"'
+            path_line="export PATH=\"${dir}:\$PATH\""
             ;;
         fish)
             config_file="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"
-            path_line='fish_add_path $HOME/.tally/bin'
+            path_line="fish_add_path \"${dir}\""
             ;;
         *)
             # Fallback to .profile for other POSIX shells
             config_file="$HOME/.profile"
-            path_line='export PATH="$HOME/.tally/bin:$PATH"'
+            path_line="export PATH=\"${dir}:\$PATH\""
             ;;
     esac
 
@@ -177,7 +227,7 @@ add_to_path() {
     mkdir -p "$(dirname "$config_file")"
 
     # Check if already added
-    if [[ -f "$config_file" ]] && grep -q "/.tally/bin" "$config_file" 2>/dev/null; then
+    if [[ -f "$config_file" ]] && grep -qxF "$path_line" "$config_file" 2>/dev/null; then
         return
     fi
 

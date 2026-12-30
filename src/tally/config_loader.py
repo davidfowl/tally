@@ -4,12 +4,14 @@ Configuration loader for spending analysis.
 Loads settings from YAML config files.
 """
 
+import math
 import os
 
 import yaml
 
 from .format_parser import parse_format_string, is_special_parser_type
 from .section_engine import load_sections, SectionParseError
+from .parsers import convert_amount
 from .path_utils import resolve_data_source_paths
 
 
@@ -46,6 +48,19 @@ def normalize_report_fields(value, label='report_fields'):
     return list(value)
 
 
+def validate_exchange_rate(value, source_name):
+    """Return exchange_rate as a float, or raise ValueError explaining how to fix it."""
+    # bool is an int in Python, so `exchange_rate: yes` would otherwise mean 1
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or value <= 0):
+        raise ValueError(
+            f"Source '{source_name}': exchange_rate must be a number above 0, got {value!r}.\n"
+            f"It is what one unit of this account's currency is worth in your report's "
+            f"currency, e.g. exchange_rate: 0.15 (use a dot, not a comma)"
+        )
+    return float(value)
+
+
 def resolve_source_format(source, warnings=None, report_fields=None):
     """
     Resolve the format specification for a data source.
@@ -59,6 +74,7 @@ def resolve_source_format(source, warnings=None, report_fields=None):
       Example: "{merchant} ({type})" when format uses {type}, {merchant}
     - supplemental: true (data source is query-only, doesn't generate transactions)
     - report_fields: Capture names to surface in the report, e.g. [memo]
+    - exchange_rate: Multiplier that converts amounts to the report's currency
 
     Args:
         source: Data source configuration dict
@@ -93,6 +109,15 @@ def resolve_source_format(source, warnings=None, report_fields=None):
             f"Use '{{+amount}}' if both signs represent spending."
         )
 
+    exchange_rate = None
+    if 'exchange_rate' in source:
+        exchange_rate = validate_exchange_rate(source['exchange_rate'], source_name)
+        if 'format' not in source:
+            raise ValueError(
+                f"Source '{source_name}': exchange_rate needs 'format' instead of 'type'. "
+                f"Run 'tally inspect {source.get('file', '<file>')}' to get a format string."
+            )
+
     if 'format' in source:
         # Custom format string provided
         format_str = source['format']
@@ -119,6 +144,8 @@ def resolve_source_format(source, warnings=None, report_fields=None):
                 format_spec.negate_amount = source['negate_amount']
             if 'tags_from_fields' in source:
                 format_spec.tags_from_fields = source['tags_from_fields']
+
+            format_spec.exchange_rate = exchange_rate
 
             available = set(format_spec.extra_fields or {}) | set(format_spec.custom_captures or {})
             if 'report_fields' in source:
@@ -438,6 +465,9 @@ def load_supplemental_sources(config, config_dir):
                                     row[field_name] = 0.0
                             else:
                                 row[field_name] = value
+
+                        if isinstance(row.get('amount'), float):
+                            row['amount'] = convert_amount(row['amount'], format_spec.exchange_rate)
 
                         if row:
                             rows.append(row)

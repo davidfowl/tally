@@ -22,6 +22,12 @@ data_sources:
   #   file: data/checking.csv
   #   format: "{{date:%Y-%m-%d}},{{description}},{{-amount}}"
   #
+  # Account in another currency (converts amounts to the report's currency):
+  # - name: Danish Bank
+  #   file: data/danish.csv
+  #   format: "{{date:%Y-%m-%d}},{{description}},{{-amount}}"
+  #   exchange_rate: 0.15          # 1 DKK = 0.15 USD
+  #
   # Folder + glob examples (CSV only):
   # - name: Exports (top-level only)
   #   file: data/exports/          # loads all *.csv in this folder

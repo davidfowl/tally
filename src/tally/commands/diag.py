@@ -259,6 +259,8 @@ def cmd_diag(args):
                     print(f"     Description template: {format_spec.description_template}")
                 if format_spec.negate_amount:
                     print(f"     Amount negation: enabled")
+                if format_spec.exchange_rate is not None:
+                    print(f"     Exchange rate: {format_spec.exchange_rate:g} (amounts are multiplied by this)")
             print()
 
     # PARSING HEALTH - test-parse each source and report issues

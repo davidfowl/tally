@@ -251,9 +251,29 @@ def get_install_path():
             return Path(local_app_data) / 'tally' / 'tally.exe'
     else:  # macOS, Linux
         home = Path.home()
-        return home / '.tally' / 'bin' / 'tally'
+        return home / '.local' / 'bin' / 'tally'
 
     return None
+
+
+def _binary_runs(path):
+    """Check that a tally binary starts on this machine."""
+    import os
+    import subprocess
+
+    # This process is itself a PyInstaller program; without these two changes the
+    # new one could pick up our unpacked files and libraries instead of its own.
+    env = {**os.environ, 'PYINSTALLER_RESET_ENVIRONMENT': '1'}
+    for name in ('LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH'):
+        original = env.pop(f'{name}_ORIG', None)
+        env.pop(name, None)
+        if original:
+            env[name] = original
+    try:
+        return subprocess.run([str(path), 'version'], env=env, capture_output=True,
+                              timeout=60).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def perform_update(release_info: dict, force: bool = False) -> tuple[bool, str]:
@@ -266,6 +286,7 @@ def perform_update(release_info: dict, force: bool = False) -> tuple[bool, str]:
     Returns:
         Tuple of (success: bool, message: str)
     """
+    import os
     import tempfile
     import zipfile
     import shutil
@@ -293,7 +314,8 @@ def perform_update(release_info: dict, force: bool = False) -> tuple[bool, str]:
     if not install_path:
         return False, "Could not determine installation path"
 
-    install_path = Path(install_path)
+    # Follow links, so that the program is replaced and not a link to it
+    install_path = Path(install_path).resolve()
 
     # Check if running from source (not frozen)
     if not getattr(__import__('sys'), 'frozen', False):
@@ -348,8 +370,17 @@ def perform_update(release_info: dict, force: bool = False) -> tuple[bool, str]:
                     install_path.rename(old_path)
                 shutil.copy2(new_binary, install_path)
             else:
-                # On Unix, atomic rename
-                shutil.copy2(new_binary, install_path)
+                # A running program can't be overwritten on Linux ("Text file busy"),
+                # but it can be replaced by renaming another file over it. Check
+                # that the new version runs first, so a bad download changes nothing.
+                staged_path = install_path.with_name(f'.tally-new-{os.getpid()}')
+                try:
+                    shutil.copy2(new_binary, staged_path)
+                    if not _binary_runs(staged_path):
+                        return False, "The downloaded version doesn't run on this machine. Nothing was changed."
+                    os.replace(staged_path, install_path)
+                finally:
+                    staged_path.unlink(missing_ok=True)
 
             return True, f"Updated to v{release_info['version']}"
 

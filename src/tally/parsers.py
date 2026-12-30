@@ -68,6 +68,18 @@ def parse_amount(amount_str, decimal_separator='.'):
     return -result if negative else result
 
 
+def convert_amount(amount, exchange_rate):
+    """Convert an amount to the report's currency, rounded to cents.
+
+    An amount too small to show in cents keeps its exact value instead of
+    becoming zero, because zero amounts are dropped.
+    """
+    if exchange_rate is None:
+        return amount
+    converted = amount * exchange_rate
+    return round(converted, 2) or converted
+
+
 def transaction_key(txn):
     """Compute a stable 8-character identity for a transaction.
 
@@ -92,7 +104,8 @@ def transaction_key(txn):
     parts = (
         str(txn.get('source', '')),
         date_str,
-        f"{txn.get('amount', 0):.2f}",
+        # The amount in the file, so that changing exchange_rate keeps the key
+        f"{txn.get('source_amount', txn.get('amount', 0)):.2f}",
         txn.get('raw_description', txn.get('description', '')),
     )
     # \x1f (unit separator) can't appear in CSV-derived text, so it can't be
@@ -435,6 +448,11 @@ def parse_generic_csv(filepath, format_spec, rules, source_name='CSV',
                 ))
                 continue
 
+            # Convert last, so transforms such as amount + fee work in the file's
+            # own currency and rules see the same amounts as the report
+            source_amount = amount
+            amount = convert_amount(amount, format_spec.exchange_rate)
+
             # Track if this is a credit (negative amount = income/refund)
             is_credit = amount < 0
 
@@ -463,6 +481,8 @@ def parse_generic_csv(filepath, format_spec, rules, source_name='CSV',
                 'excluded': None,  # No auto-exclusion; use rules to categorize
                 'field': captures if captures else None,  # Custom CSV captures for rule expressions
             }
+            if format_spec.exchange_rate is not None:
+                txn['source_amount'] = source_amount
             # Add _raw_* keys from transforms
             if transform_raw_values:
                 for key, value in transform_raw_values.items():
