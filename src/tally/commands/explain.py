@@ -16,6 +16,7 @@ from ..path_utils import resolve_data_source_paths
 from ..config_loader import load_config, load_supplemental_sources
 from ..merchant_utils import get_all_rules, get_transforms, explain_description
 from ..analyzer import parse_amex, parse_boa, parse_generic_csv
+from ..report import format_currency, format_currency_decimal
 from ..analyzer import analyze_transactions, export_json, export_markdown, build_merchant_json
 
 
@@ -52,6 +53,7 @@ def cmd_explain(args):
     data_sources = config.get('data_sources', [])
     rule_mode = config.get('rule_mode', 'first_match')
     transforms = get_transforms(config.get('_merchants_file'), match_mode=rule_mode)
+    currency_format = config.get('currency_format', '${amount}')
 
     if not data_sources:
         print("Error: No data sources configured", file=sys.stderr)
@@ -145,7 +147,7 @@ def cmd_explain(args):
                     _print_merchant_matches_json(merchant_query, 'exact', entries, verbose, stats['num_months'], views_config)
                 else:
                     for name, entry in entries:
-                        _print_merchant_explanation(name, entry, args.format, verbose, stats['num_months'], views_config)
+                        _print_merchant_explanation(name, entry, args.format, verbose, stats['num_months'], views_config, currency_format)
             else:
                 # Try case-insensitive match
                 matches = [n for n in name_to_entries.keys() if n.lower() == merchant_query.lower()]
@@ -156,7 +158,7 @@ def cmd_explain(args):
                         _print_merchant_matches_json(merchant_query, 'case_insensitive', entries, verbose, stats['num_months'], views_config)
                     else:
                         for name, entry in entries:
-                            _print_merchant_explanation(name, entry, args.format, verbose, stats['num_months'], views_config)
+                            _print_merchant_explanation(name, entry, args.format, verbose, stats['num_months'], views_config, currency_format)
                     continue
 
                 # Try substring match on merchant names (partial search)
@@ -174,7 +176,7 @@ def cmd_explain(args):
                     else:
                         print(f"Merchants matching '{merchant_query}':\n")
                         for name, entry in entries:
-                            _print_merchant_explanation(name, entry, args.format, verbose, stats['num_months'], views_config)
+                            _print_merchant_explanation(name, entry, args.format, verbose, stats['num_months'], views_config, currency_format)
                     continue
 
                 # Search transactions containing the query
@@ -199,13 +201,13 @@ def cmd_explain(args):
                         excluded_note = ""
                         if data['category'] in excluded_categories:
                             excluded_note = " [excluded from spending]"
-                        print(f"  {m:<30} {cat:<25} ({data['count']} txns, ${abs(data['total']):,.0f}){excluded_note}")
+                        print(f"  {m:<30} {cat:<25} ({data['count']} txns, {format_currency(abs(data['total']), currency_format)}){excluded_note}")
                         if verbose >= 2:
                             # Show individual transactions
                             sorted_txns = sorted(data['txns'], key=lambda x: x['date'], reverse=True)
                             for t in sorted_txns[:10]:  # Limit to 10 most recent
                                 date_str = t['date'].strftime('%m/%d') if hasattr(t['date'], 'strftime') else str(t['date'])
-                                print(f"      {date_str}  ${abs(t['amount']):>10,.2f}  {t.get('raw_description', t['description'])[:50]}")
+                                print(f"      {date_str}  {format_currency_decimal(abs(t['amount']), currency_format):>11}  {t.get('raw_description', t['description'])[:50]}")
                             if len(sorted_txns) > 10:
                                 print(f"      ... and {len(sorted_txns) - 10} more")
                     print()
@@ -327,7 +329,7 @@ def cmd_explain(args):
 
         # If no filters applied, show summary
         if not active_filters:
-            _print_explain_summary(stats, verbose)
+            _print_explain_summary(stats, verbose, currency_format)
         else:
             # Output filtered results
             filter_desc = ' + '.join(active_filters)
@@ -717,7 +719,8 @@ def _transaction_date(txn):
     return date
 
 
-def _print_merchant_explanation(name, data, output_format, verbose, num_months, views_config=None):
+def _print_merchant_explanation(name, data, output_format, verbose, num_months, views_config=None,
+                                currency_format='${amount}'):
     """Print explanation for a single merchant."""
     import json
 
@@ -731,8 +734,8 @@ def _print_merchant_explanation(name, data, output_format, verbose, num_months, 
     elif output_format == 'markdown':
         print(f"## {name}")
         print(f"**Category:** {data.get('category', '')} > {data.get('subcategory', '')}")
-        print(f"**Monthly Value:** ${data.get('monthly_value', 0):.2f}")
-        print(f"**YTD Total:** ${data.get('total', 0):.2f}")
+        print(f"**Monthly Value:** {format_currency_decimal(data.get('monthly_value', 0), currency_format)}")
+        print(f"**YTD Total:** {format_currency_decimal(data.get('total', 0), currency_format)}")
         print(f"**Months Active:** {data.get('months_active', 0)}/{num_months}")
 
         if matching_views:
@@ -800,7 +803,7 @@ def _print_merchant_explanation(name, data, output_format, verbose, num_months, 
                 ctx = view['context']
                 print(f"    ✓ {view['name']}")
                 print(f"      filter: {view['filter']}")
-                print(f"      values: months={ctx['months']}, total=${ctx['total']:,.0f}, cv={ctx['cv']}")
+                print(f"      values: months={ctx['months']}, total={format_currency(ctx['total'], currency_format)}, cv={ctx['cv']}")
 
         # Show pattern match info
         match_info = data.get('match_info')
@@ -919,7 +922,7 @@ def _print_classification_summary(section, merchants_dict, verbose, num_months):
     print()
 
 
-def _print_explain_summary(stats, verbose):
+def _print_explain_summary(stats, verbose, currency_format='${amount}'):
     """Print overview summary of all merchants by category."""
     by_merchant = stats.get('by_merchant', {})
     num_months = stats['num_months']
@@ -945,7 +948,7 @@ def _print_explain_summary(stats, verbose):
 
     for category, merchants in sorted_categories:
         total = sum(d.get('total', 0) for _, d in merchants)
-        print(f"{category} ({len(merchants)} merchants, ${total:,.0f} YTD)")
+        print(f"{category} ({len(merchants)} merchants, {format_currency(total, currency_format)} YTD)")
 
         sorted_merchants = sorted(merchants, key=lambda x: x[1].get('total', 0), reverse=True)
 

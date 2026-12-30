@@ -6,6 +6,7 @@ import sys
 
 from .._version import (
     VERSION,
+    RateLimitError,
     get_latest_release_info,
     perform_update,
 )
@@ -22,7 +23,12 @@ def cmd_update(args):
         print("Checking for updates...")
 
     # Get release info (may fail if offline or rate-limited)
-    release_info = get_latest_release_info(prerelease=args.prerelease)
+    rate_limited = False
+    try:
+        release_info = get_latest_release_info(prerelease=args.prerelease)
+    except RateLimitError:
+        release_info = None
+        rate_limited = True
     has_update = False
     is_prerelease_to_stable = False
 
@@ -50,7 +56,10 @@ def cmd_update(args):
         else:
             print(f"Already on latest version: v{current}")
     else:
-        if args.prerelease:
+        if rate_limited:
+            print("GitHub refused the check: this network has used up its 60 requests for the hour.")
+            print("Try again later, or run the install script with --prerelease (-Prerelease on Windows).")
+        elif args.prerelease:
             print("No development build found. Dev builds are created on each push to main.")
         else:
             print("Could not check for version updates (network issue?)")

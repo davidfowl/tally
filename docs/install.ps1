@@ -28,8 +28,15 @@ try {
         $Version = "dev"
         Write-Info "Development build: $Version"
     } else {
-        $Release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest"
-        $Version = $Release.tag_name
+        # The latest release page redirects to .../releases/tag/<version>. The API would
+        # work too, but it refuses after 60 requests an hour from the same network.
+        $Request = [System.Net.WebRequest]::Create("https://github.com/$Repo/releases/latest")
+        $Request.Method = "HEAD"
+        $Response = $Request.GetResponse()
+        $LatestUrl = $Response.ResponseUri.AbsoluteUri
+        $Response.Close()
+        if ($LatestUrl -notmatch '/releases/tag/([^/]+)$') { throw "No release found" }
+        $Version = $Matches[1]
         Write-Info "Latest version: $Version"
     }
 } catch {

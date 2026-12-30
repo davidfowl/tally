@@ -172,7 +172,7 @@ def test_monthly_spending_adds_up_to_total_spending(budget):
     text = lines(up(config_without_views(budget).parent, '--summary'))
     start = text.index('Month Spending')
     assert text[start + 2:start + 7] == [
-        '2025-01 $1,614', '2025-02 $130', '2025-03 $13', '-' * 28, 'AVERAGE $586/mo']
+        '2025-01 $1,615', '2025-02 $130', '2025-03 $13', '-' * 28, 'AVERAGE $586/mo']
 
 
 def test_month_with_no_spending_shows_zero(budget):

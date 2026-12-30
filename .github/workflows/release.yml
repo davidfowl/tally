@@ -86,8 +86,20 @@ jobs:
             echo "Using existing notes from draft release..."
             # Fetch existing draft body and extract content before the --- separator
             EXISTING=$(gh release view "$TAG" --json body -q '.body')
-            # Extract everything up to the --- line (the AI notes section)
-            NOTES_CONTENT=$(echo "$EXISTING" | sed '/^---$/,$d' | sed '/^[[:space:]]*$/d')
+            # Drop the footer that dev-build.yml adds (the last --- line before **Commit:**)
+            # and blank lines at both ends. Everything else stays: Markdown needs the
+            # blank lines, and notes can contain --- lines of their own.
+            NOTES_CONTENT=$(printf '%s\n' "$EXISTING" | tr -d '\r' | awk '
+              { line[NR] = $0 }
+              $0 == "---" { rule = NR }
+              /^\*\*Commit:\*\*/ && rule { footer = rule }
+              END {
+                last = footer ? footer - 1 : NR
+                first = 1
+                while (first <= last && line[first] ~ /^[[:space:]]*$/) first++
+                while (last >= first && line[last] ~ /^[[:space:]]*$/) last--
+                for (i = first; i <= last; i++) print line[i]
+              }')
             if [ -n "$NOTES_CONTENT" ]; then
               echo "Found existing notes"
             else

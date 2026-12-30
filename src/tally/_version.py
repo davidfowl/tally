@@ -4,6 +4,40 @@ GIT_SHA = "unknown"
 REPO_URL = "https://github.com/davidfowl/tally"
 
 
+class RateLimitError(Exception):
+    """GitHub refused because this network used up its anonymous API requests."""
+
+
+def _latest_stable_tag(timeout: float) -> str | None:
+    """Tag of the latest stable release, such as 'v0.1.349', or None if there is none.
+
+    The latest release page redirects to .../releases/tag/<tag>. The API would work
+    too, but it refuses after 60 requests an hour from the same network.
+    """
+    import urllib.request
+
+    req = urllib.request.Request(f'{REPO_URL}/releases/latest', method='HEAD',
+                                 headers={'User-Agent': f'tally/{VERSION}'})
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        _, found, tag = response.geturl().partition('/releases/tag/')
+    return tag if found and tag else None
+
+
+def _release_notes(tag: str, timeout: float) -> str:
+    """Notes of a release, or '' if GitHub doesn't give them. Updating works without."""
+    import json
+    import urllib.request
+
+    api_url = REPO_URL.replace('https://github.com/', 'https://api.github.com/repos/')
+    req = urllib.request.Request(f'{api_url}/releases/tags/{tag}',
+                                 headers={'User-Agent': f'tally/{VERSION}'})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            return json.loads(response.read().decode('utf-8')).get('body') or ''
+    except Exception:
+        return ''
+
+
 def check_for_updates(timeout: float = 2.0) -> dict | None:
     """Check GitHub for a newer version.
 
@@ -24,6 +58,19 @@ def check_for_updates(timeout: float = 2.0) -> dict | None:
     is_prerelease = "-dev" in VERSION
 
     try:
+        if not is_prerelease:
+            tag = _latest_stable_tag(timeout)
+            if not tag:
+                return None
+            latest_version = tag.lstrip('v')
+            return {
+                'latest_version': latest_version,
+                'current_version': VERSION,
+                'update_available': _version_greater(latest_version, VERSION),
+                'is_prerelease': False,
+                'release_url': f'{REPO_URL}/releases/tag/{tag}',
+            }
+
         # Extract owner/repo from REPO_URL
         # Expected format: https://github.com/owner/repo
         parts = REPO_URL.rstrip('/').split('/')
@@ -31,11 +78,8 @@ def check_for_updates(timeout: float = 2.0) -> dict | None:
             return None
         owner, repo = parts[-2], parts[-1]
 
-        # Check prerelease endpoint if running dev version, otherwise stable
-        if is_prerelease:
-            api_url = f"https://api.github.com/repos/{owner}/{repo}/releases/tags/dev"
-        else:
-            api_url = f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
+        # The version of a dev build is only in the release's name, which needs the API
+        api_url = f"https://api.github.com/repos/{owner}/{repo}/releases/tags/dev"
 
         req = urllib.request.Request(
             api_url,
@@ -115,21 +159,33 @@ def get_latest_release_info(timeout: float = 10.0, prerelease: bool = False) -> 
 
     Returns dict with 'version', 'assets' (dict of name -> url), 'release_url',
     and 'body' (release notes markdown), or None if request fails.
+
+    Raises RateLimitError if GitHub refuses to list development builds for now.
     """
+    import urllib.error
     import urllib.request
     import json
 
     try:
+        if not prerelease:
+            tag = _latest_stable_tag(timeout)
+            if not tag:
+                return None
+            asset_name = get_platform_asset_name()
+            return {
+                'version': tag.lstrip('v'),
+                'assets': {asset_name: f'{REPO_URL}/releases/download/{tag}/{asset_name}'},
+                'release_url': f'{REPO_URL}/releases/tag/{tag}',
+                'body': _release_notes(tag, timeout),
+            }
+
         parts = REPO_URL.rstrip('/').split('/')
         if len(parts) < 2:
             return None
         owner, repo = parts[-2], parts[-1]
 
-        if prerelease:
-            # Find the prerelease from the releases list
-            api_url = f"https://api.github.com/repos/{owner}/{repo}/releases"
-        else:
-            api_url = f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
+        # Find the prerelease from the releases list
+        api_url = f"https://api.github.com/repos/{owner}/{repo}/releases"
 
         req = urllib.request.Request(
             api_url,
@@ -142,21 +198,18 @@ def get_latest_release_info(timeout: float = 10.0, prerelease: bool = False) -> 
         with urllib.request.urlopen(req, timeout=timeout) as response:
             data = json.loads(response.read().decode('utf-8'))
 
-            # For prerelease, find the one marked as prerelease
-            if prerelease:
-                for release in data:
-                    if release.get('prerelease'):
-                        data = release
-                        break
-                else:
-                    return None  # No prerelease found
+            for release in data:
+                if release.get('prerelease'):
+                    data = release
+                    break
+            else:
+                return None  # No prerelease found
 
             assets = {}
             for asset in data.get('assets', []):
                 assets[asset['name']] = asset['browser_download_url']
 
-            # For dev releases, version is in name like "Development Build (0.1.134-dev)"
-            # For stable releases, version is in tag_name like "v0.1.130"
+            # The version is in the name, like "Development Build (0.1.134-dev)"
             version = data.get('tag_name', '').lstrip('v')
             if version == 'dev':
                 # Extract version from name: "Development Build (0.1.134-dev)" -> "0.1.134-dev"
@@ -172,6 +225,10 @@ def get_latest_release_info(timeout: float = 10.0, prerelease: bool = False) -> 
                 'release_url': data.get('html_url', f'{REPO_URL}/releases/latest'),
                 'body': data.get('body', ''),
             }
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429):
+            raise RateLimitError from e
+        return None
     except Exception:
         return None
 
