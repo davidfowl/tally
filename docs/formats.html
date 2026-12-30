@@ -271,6 +271,11 @@
                 <td>For European format: <code>","</code> (1.234,56)</td>
             </tr>
             <tr>
+                <td><code>exchange_rate</code></td>
+                <td>No</td>
+                <td>Converts amounts to your report's currency (see <a href="#multiple-currencies">Multiple Currencies</a>)</td>
+            </tr>
+            <tr>
                 <td><code>columns</code></td>
                 <td>No</td>
                 <td>Custom column mappings (see Format Strings)</td>
@@ -463,6 +468,22 @@
   <span class="highlight">file:</span> data/german.csv
   <span class="highlight">format:</span> <span class="string">"{date:%d.%m.%Y},{description},{amount}"</span>
   <span class="highlight">decimal_separator:</span> <span class="string">","</span>  <span class="comment"># Parses 1.234,56 correctly</span></code></pre>
+
+        <h3 id="multiple-currencies"><a href="#multiple-currencies" class="anchor-link">#</a>Multiple Currencies</h3>
+        <p>If an account uses another currency, set <code>exchange_rate</code> on it: what one unit of the account's currency is worth in your report's currency. Accounts without it are left as they are.</p>
+        <pre><code><span class="highlight">currency_format:</span> <span class="string">"${amount}"</span>
+
+<span class="highlight">data_sources:</span>
+  <span class="highlight">- name:</span> US Card
+    <span class="highlight">file:</span> data/us.csv
+    <span class="highlight">format:</span> <span class="string">"{date:%m/%d/%Y},{description},{amount}"</span>
+
+  <span class="highlight">- name:</span> Danish Bank
+    <span class="highlight">file:</span> data/danish.csv
+    <span class="highlight">format:</span> <span class="string">"{date:%Y-%m-%d},{description},{-amount}"</span>
+    <span class="highlight">exchange_rate:</span> 0.15  <span class="comment"># 1 DKK = 0.15 USD</span></code></pre>
+        <p>Amounts are converted once and rounded to cents. Rules such as <code>amount &gt; 200</code> compare the converted amount, while transforms run first and see the amount in the file. For a supplemental source, only its <code>amount</code> column is converted. One rate applies to every transaction in the account; tally doesn't look up rates. To use a different rate per year, list each year's file as its own source.</p>
+        <p>To keep currencies apart instead, use a separate config folder for each one, with its own <code>currency_format</code>.</p>
 
         <h2 id="travel"><a href="#travel" class="anchor-link">#</a>Travel Tracking</h2>
         <p>To track travel expenses, use a <code>Travel</code> category in your merchant rules:</p>

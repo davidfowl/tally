@@ -290,6 +290,9 @@ def cmd_workflow(args):
     print(f"    {C.DIM}  Some banks:  credits positive, debits negative → {{-amount}}{C.RESET}")
     print(f"    {C.DIM}  Others:      all positive with type column     → {{+amount}}{C.RESET}")
     print()
+    print(f"    {C.DIM}Account in another currency? Convert it with a rate under that source in settings.yaml:{C.RESET}")
+    print(f"    {C.DIM}  exchange_rate: 0.15    (what 1 unit is worth in the report's currency){C.RESET}")
+    print()
     print(f"    {C.DIM}Test with:{C.RESET} {C.GREEN}tally up --summary{C.RESET} {C.DIM}(check if totals make sense){C.RESET}")
 
     section("Common Pitfalls")

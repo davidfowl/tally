@@ -50,6 +50,14 @@ data_sources:
   #   columns:
   #     description: "{vendor} ({txn_type})"  # Combines columns into description
 
+  # Account in another currency:
+  # exchange_rate is what one unit of the account's currency is worth in your
+  # report's currency. Rules and totals use the converted amounts.
+  # - name: Danish Bank
+  #   file: data/danish.csv
+  #   format: "{date:%Y-%m-%d},{description},{-amount}"
+  #   exchange_rate: 0.15      # 1 DKK = 0.15 USD
+
   # Per-source report_fields override (when columns differ per account):
   # - name: Wells Fargo Visa
   #   file: data/visa.csv

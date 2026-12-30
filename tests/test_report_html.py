@@ -13,7 +13,10 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import time
+import urllib.request
 import warnings
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -49,6 +52,41 @@ def merchant_row(page: Page, merchant_name: str):
 
 
 MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+
+@pytest.fixture(scope="session")
+def report_libraries():
+    """The scripts the report loads from the internet, downloaded once per run.
+
+    Every test opens a fresh browser, which would download them again. With a few
+    hundred downloads per run, one slow response failed a test that had nothing
+    to do with it.
+    """
+    template = Path(__file__).parent.parent / 'src/tally/spending_report.html'
+    urls = re.findall(r'<script src="(https://[^"]+)"', template.read_text(encoding='utf-8'))
+    assert urls, 'found no library scripts in spending_report.html'
+
+    def download(url):
+        for attempt in range(4):
+            try:
+                request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(request, timeout=20) as response:
+                    return response.read()
+            except OSError as e:
+                error = e
+                time.sleep(2 ** attempt)
+        pytest.fail(f'Could not download {url}, which the report needs: {error}')
+
+    return {url: download(url) for url in urls}
+
+
+@pytest.fixture(autouse=True)
+def _serve_report_libraries(page: Page, report_libraries):
+    def serve(route):
+        route.fulfill(body=report_libraries[route.request.url], content_type='application/javascript')
+
+    for url in report_libraries:
+        page.route(url, serve)
 
 
 @pytest.fixture(autouse=True)

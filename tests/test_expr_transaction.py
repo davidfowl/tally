@@ -1311,3 +1311,17 @@ class TestWeekdayFilter:
         """Weekday defaults to 0 when no date provided."""
         ctx = TransactionContext(description="TEST", amount=10.00, date=None)
         assert ctx.weekday == 0
+
+
+@pytest.mark.parametrize('expr,expected', [
+    ('"net" in description', True),
+    ('"net" not in description', False),
+    ('"HULU" not in description', True),
+    ('amount in [r.amount for r in orders]', True),
+    ('amount not in [r.amount for r in orders]', False),
+    ('7 in [r.amount for r in orders]', False),
+    ('7 not in [r.amount for r in orders]', True),
+])
+def test_in_and_not_in(expr, expected):
+    txn = {'description': 'NETFLIX', 'amount': 5.0, 'date': date(2025, 1, 5), 'source': 'Card'}
+    assert matches_transaction(expr, txn, data_sources={'orders': [{'amount': 5.0}, {'amount': 9.0}]}) is expected

@@ -1100,60 +1100,65 @@ def compare_reports(prev_data: dict, curr_data: dict) -> dict:
                 'delta': curr_val - prev_val
             }
 
-    # Build merchant lookups
-    prev_merchants = {m['name']: m for m in prev_data.get('merchants', [])}
-    curr_merchants = {m['name']: m for m in curr_data.get('merchants', [])}
+    # A name can appear once per category, so group entries by name
+    prev_merchants = defaultdict(list)
+    curr_merchants = defaultdict(list)
+    for data, merchants in ((prev_data, prev_merchants), (curr_data, curr_merchants)):
+        for m in data.get('merchants', []):
+            merchants[m['name']].append(m)
 
-    prev_names = set(prev_merchants.keys())
-    curr_names = set(curr_merchants.keys())
+    def categories(m):
+        return (m.get('category', ''), m.get('subcategory', ''))
 
-    # New merchants
-    for name in sorted(curr_names - prev_names):
-        m = curr_merchants[name]
-        diff['new_merchants'].append({
-            'name': name,
-            'total': m.get('total', 0),
-            'category': m.get('category', ''),
-            'subcategory': m.get('subcategory', ''),
-        })
+    for name in sorted(set(prev_merchants) | set(curr_merchants)):
+        # Pair up entries in the same category first. If that leaves one on each
+        # side, the merchant was recategorized; otherwise they came or went.
+        prev_left = list(prev_merchants.get(name, []))
+        curr_left = []
+        pairs = []
+        for curr_m in curr_merchants.get(name, []):
+            prev_m = next((m for m in prev_left if categories(m) == categories(curr_m)), None)
+            if prev_m is None:
+                curr_left.append(curr_m)
+            else:
+                prev_left.remove(prev_m)
+                pairs.append((prev_m, curr_m))
+        if len(prev_left) == len(curr_left) == 1:
+            pairs.append((prev_left.pop(), curr_left.pop()))
 
-    # Removed merchants
-    for name in sorted(prev_names - curr_names):
-        m = prev_merchants[name]
-        diff['removed_merchants'].append({
-            'name': name,
-            'total': m.get('total', 0),
-            'category': m.get('category', ''),
-        })
-
-    # Tag and category changes for existing merchants
-    for name in sorted(prev_names & curr_names):
-        prev_m = prev_merchants[name]
-        curr_m = curr_merchants[name]
-
-        prev_tags = set(prev_m.get('tags', []))
-        curr_tags = set(curr_m.get('tags', []))
-
-        if prev_tags != curr_tags:
-            lost = prev_tags - curr_tags
-            gained = curr_tags - prev_tags
-            diff['tag_changes'].append({
+        for m in curr_left:
+            diff['new_merchants'].append({
                 'name': name,
-                'lost': sorted(lost),
-                'gained': sorted(gained),
+                'total': m.get('total', 0),
+                'category': m.get('category', ''),
+                'subcategory': m.get('subcategory', ''),
             })
 
-        prev_cat = (prev_m.get('category', ''), prev_m.get('subcategory', ''))
-        curr_cat = (curr_m.get('category', ''), curr_m.get('subcategory', ''))
-
-        if prev_cat != curr_cat:
-            diff['category_changes'].append({
+        for m in prev_left:
+            diff['removed_merchants'].append({
                 'name': name,
-                'prev_category': prev_cat[0],
-                'prev_subcategory': prev_cat[1],
-                'curr_category': curr_cat[0],
-                'curr_subcategory': curr_cat[1],
+                'total': m.get('total', 0),
+                'category': m.get('category', ''),
             })
+
+        for prev_m, curr_m in pairs:
+            prev_tags = set(prev_m.get('tags', []))
+            curr_tags = set(curr_m.get('tags', []))
+            if prev_tags != curr_tags:
+                diff['tag_changes'].append({
+                    'name': name,
+                    'lost': sorted(prev_tags - curr_tags),
+                    'gained': sorted(curr_tags - prev_tags),
+                })
+
+            if categories(prev_m) != categories(curr_m):
+                diff['category_changes'].append({
+                    'name': name,
+                    'prev_category': prev_m.get('category', ''),
+                    'prev_subcategory': prev_m.get('subcategory', ''),
+                    'curr_category': curr_m.get('category', ''),
+                    'curr_subcategory': curr_m.get('subcategory', ''),
+                })
 
     return diff
 

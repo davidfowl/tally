@@ -31,6 +31,11 @@ def cmd_discover(args):
     except FileNotFoundError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
+    except ValueError as e:
+        # Format validation errors from config_loader
+        print(f"Error: {e}", file=sys.stderr)
+        print(f"\nRun 'tally diag --config {config_dir}' for more details.", file=sys.stderr)
+        sys.exit(1)
 
     # Check for deprecated settings
     check_deprecated_description_cleaning(config)
