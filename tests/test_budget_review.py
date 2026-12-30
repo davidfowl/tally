@@ -778,6 +778,28 @@ class TestWorthALook:
         assert self.kinds([txn(f'2025-{m:02d}-05', 'POWER', a, merchant='Power Co')
                            for m, a in {1: 80, 2: 110, 3: 95, 4: 130}.items()]) == []
 
+    def test_a_rise_after_a_price_cut_is_not_lost(self):
+        """Not large next to the older $200 charges, so it must be a price increase."""
+        amounts = [200] * 12 + [20] * 3 + [100]
+        rows = [txn(f'{2024 + i // 12}-{i % 12 + 1:02d}-05', 'PLAN', a, merchant='Plan') for i, a in enumerate(amounts)]
+        assert (PRICE_INCREASE, 'Plan') in self.kinds(rows)
+
+    def test_a_large_charge_is_not_also_a_price_increase(self):
+        rows = [txn(f'2025-{m:02d}-05', 'PLAN', 400 if m == 5 else 20, merchant='Plan') for m in range(1, 6)]
+        kinds = self.kinds(rows)
+        assert (LARGE_TRANSACTION, 'Plan') in kinds and (PRICE_INCREASE, 'Plan') not in kinds
+
+    def test_monthly_refunds_are_not_a_missing_bill(self):
+        rows = [txn(f'2025-{m:02d}-05', 'CASHBACK', -20, merchant='Cashback') for m in (1, 2, 3)]
+        rows += [txn(f'2025-{m:02d}-20', 'WF', 5) for m in range(1, 5)]
+        assert self.kinds(rows) == []
+
+    def test_a_refund_does_not_hide_a_missing_bill(self):
+        rows = [txn(f'2025-{m:02d}-05', 'GYM', 45, merchant='Gym') for m in (1, 2, 3)]
+        rows += [txn('2025-04-02', 'GYM', -10, merchant='Gym')]
+        rows += [txn(f'2025-{m:02d}-20', 'WF', 5) for m in range(1, 5)]
+        assert self.kinds(rows) == [(MISSING_RECURRING, 'Gym')]
+
     def test_a_quarterly_charge_is_not_a_price_increase(self):
         assert self.kinds([txn(f'2025-{m:02d}-05', 'QTR', 30 if m == 10 else 20, merchant='Quarterly')
                            for m in (1, 4, 7, 10)]) == []
@@ -929,6 +951,31 @@ class TestWorthALookSettings:
                 txn('2025-02-05', 'AMZN BOOK', 40, merchant='Amazon', category='Books')]
         assert self.found(rows, ignore=['Shopping']) == []
 
+    def test_ignored_spending_does_not_cause_a_category_spike(self):
+        def rows(latest_tags):
+            return [txn(f'2025-{m:02d}-05', 'WF', 100 if m < 4 else 400, merchant='Whole Foods',
+                        tags=['business'] if m < 4 else latest_tags) for m in range(1, 5)] + [
+                    txn(f'2025-{m:02d}-06', 'SUSHI', 50, merchant='Sushi', subcategory='Restaurant')
+                    for m in range(1, 5)]
+        off = {'price_increase': False, 'large_charge': False}
+        assert self.found(rows(['business']), **off) == [(CATEGORY_SPIKE, 'Food', 450)]
+        for name in ('tag:business', 'Whole Foods', 'Food/Grocery'):
+            assert self.found(rows(['business']), **off, ignore=[name]) == []
+
+        report = self.report(rows([]), **off, ignore=['Sushi'])
+        spike, = report['anomalies']
+        assert spike.amount == 400 and spike.detail.endswith('Leaves out what you ignore.')
+
+    def test_a_fixed_limit_works_with_one_month_of_data(self):
+        rows = [txn('2025-06-05', 'DELTA', 900, merchant='Delta'), txn('2025-06-06', 'WF', 20, merchant='Whole Foods')]
+        assert self.found(rows, large_charge=500) == [(LARGE_TRANSACTION, 'Delta', 900)]
+        assert self.found(rows, large_charge={'Food': 500}) == [(LARGE_TRANSACTION, 'Delta', 900)]
+
+    def test_comparisons_still_need_two_months(self):
+        rows = [txn(f'2025-06-{d:02d}', 'WF', a, merchant='Whole Foods') for d, a in ((1, 20), (2, 20), (3, 20), (4, 900))]
+        assert self.report(rows)['reason'] == 'not_enough_history'
+        assert self.found(rows, large_charge={'total': {'times': 3}, 'Travel': 500}) == []
+
     def test_misspelled_names_are_reported(self, june):
         report = self.report(june, large_charge={'Fod': 200, 'Travel': 5}, ignore=['Sushi Barr', 'Delta'])
         assert [(p['setting'], p['name'], p['suggestions'][0]) for p in report['problems']] == [
@@ -982,6 +1029,32 @@ class TestWorthALookSettings:
         assert "'Whole Foods' in worth_a_look.large_charge is a merchant. Use total, a category" in result.stderr
         diag = run_tally('diag', '--config', config).stdout
         assert 'Food: 500' in diag and 'total: times 3, amount 100' in diag
+
+    def test_first_import_and_ignored_tag_from_the_command_line(self, tmp_path):
+        (tmp_path / 'config').mkdir()
+        (tmp_path / 'config/merchants.rules').write_text(
+            '[Delta]\nmatch: contains("DELTA")\ncategory: Travel\ntags: business\n')
+        settings = tmp_path / 'config/settings.yaml'
+        settings.write_text("""data_sources:
+  - name: Card
+    file: card.csv
+    format: "{date:%Y-%m-%d},{description},{amount}"
+merchants_file: config/merchants.rules
+worth_a_look:
+  large_charge: 500
+""")
+
+        def items(rows):
+            (tmp_path / 'card.csv').write_text('Date,Description,Amount\n' + '\n'.join(rows) + '\n')
+            result = run_tally('up', '--format', 'json', '--config', str(tmp_path / 'config'))
+            return [(i['kind'], i['subject']) for i in json.loads(result.stdout)['anomalies']['items']]
+
+        assert items(['2025-06-08,DELTA,900']) == [('large_transaction', 'Delta')]
+
+        year = [f'2025-{m:02d}-08,DELTA,{100 if m < 6 else 400}' for m in range(1, 7)]
+        assert ('category_spike', 'Travel') in items(year)
+        settings.write_text(settings.read_text() + "  ignore: ['tag:business']\n")
+        assert items(year) == []
 
     def test_a_mistake_stops_tally_up(self, tmp_path):
         config = str(_write_budget_project(tmp_path, 'worth_a_look:\n  large_charge: lots\n'))
