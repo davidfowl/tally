@@ -571,3 +571,19 @@ nav .nav-github:hover {
         grid-template-columns: 1fr;
     }
 }
+
+/* Keep headings clear of the fixed navigation bar when a link jumps to them */
+html {
+    scroll-padding-top: 5rem;
+}
+
+@media (max-width: 768px) {
+    table {
+        display: block;
+        overflow-x: auto;
+    }
+
+    .install-cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
