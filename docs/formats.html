@@ -216,6 +216,9 @@
             <a href="#format-strings">Format Strings</a>
             <a href="#date-formats">Date Formats</a>
             <a href="#currency">Currency Format</a>
+            <a href="#budgets">Budgets</a>
+            <a href="#worth-a-look">Worth a Look</a>
+            <a href="#duplicate-check">Duplicate Check</a>
             <a href="#travel">Travel Detection</a>
             <a href="#categorization-files">Categorization Files</a>
             <a href="#inventory-yaml">Data File Inventory</a>
@@ -484,6 +487,78 @@
     <span class="highlight">exchange_rate:</span> 0.15  <span class="comment"># 1 DKK = 0.15 USD</span></code></pre>
         <p>Amounts are converted once and rounded to cents. Rules such as <code>amount &gt; 200</code> compare the converted amount, while transforms run first and see the amount in the file. For a supplemental source, only its <code>amount</code> column is converted. One rate applies to every transaction in the account; tally doesn't look up rates. To use a different rate per year, list each year's file as its own source.</p>
         <p>To keep currencies apart instead, use a separate config folder for each one, with its own <code>currency_format</code>.</p>
+
+        <h2 id="budgets"><a href="#budgets" class="anchor-link">#</a>Budgets</h2>
+        <p>Set spending targets, and every report compares them with what you spent. Optional.</p>
+        <pre><code><span class="highlight">budgets:</span>
+  <span class="highlight">total:</span> 5000              <span class="comment"># all spending, per month</span>
+  <span class="highlight">Food:</span> 800                <span class="comment"># a category</span>
+  <span class="highlight">Food/Groceries:</span> 500      <span class="comment"># a subcategory</span>
+  <span class="highlight">tag:business:</span> 400        <span class="comment"># everything with a tag</span>
+  <span class="highlight">Travel:</span>                  <span class="comment"># per year instead of per month</span>
+    <span class="highlight">amount:</span> 6000
+    <span class="highlight">period:</span> yearly</code></pre>
+        <p>Monthly targets are compared with your average month, leaving out a month that isn't over yet. Yearly targets are compared with the latest year in your data. Refunds reduce spending. Income, transfers and investments don't count.</p>
+        <p>If a target matches nothing, the report says so and suggests a spelling.</p>
+        <h2 id="worth-a-look"><a href="#worth-a-look" class="anchor-link">#</a>Worth a Look</h2>
+        <p><code>tally up</code> lists what stands out in the latest month. It is on by default. Add <code>worth_a_look</code> to change what it lists:</p>
+        <pre><code><span class="highlight">worth_a_look:</span>
+  <span class="highlight">large_charge:</span>
+    <span class="highlight">total:</span> 500             <span class="comment"># list every purchase of 500 or more</span>
+    <span class="highlight">Food:</span> 200              <span class="comment"># a lower limit for one category</span>
+    <span class="highlight">Travel:</span> false          <span class="comment"># never list these as large</span>
+  <span class="highlight">price_increase:</span>
+    <span class="highlight">percent:</span> 10
+    <span class="highlight">amount:</span> 2
+  <span class="highlight">new_merchant:</span> false      <span class="comment"># turn one check off</span>
+  <span class="highlight">ignore:</span> [Amazon, 'tag:business']</code></pre>
+        <table>
+            <tr>
+                <th>Setting</th>
+                <th>Lists</th>
+                <th>Default</th>
+            </tr>
+            <tr>
+                <td><code>large_charge</code></td>
+                <td>Large purchases. A number lists every purchase of that amount or more.</td>
+                <td><code>times: 3</code>, <code>amount: 100</code>: 3 times what the merchant usually costs, and at least 100</td>
+            </tr>
+            <tr>
+                <td><code>price_increase</code></td>
+                <td>Regular charges that went up</td>
+                <td><code>percent: 20</code>, <code>amount: 5</code>: up by at least both</td>
+            </tr>
+            <tr>
+                <td><code>category_spike</code></td>
+                <td>Categories well above a usual month</td>
+                <td><code>times: 1.5</code>, <code>amount: 100</code>: 1.5 times as much, and at least 100 more</td>
+            </tr>
+            <tr>
+                <td><code>new_merchant</code></td>
+                <td>Merchants you hadn't paid before</td>
+                <td><code>amount: 25</code>: the least spent there</td>
+            </tr>
+            <tr>
+                <td><code>missing_charge</code></td>
+                <td>Regular bills that didn't arrive</td>
+                <td><code>days: 3</code>: days after the usual one</td>
+            </tr>
+            <tr>
+                <td><code>ignore</code></td>
+                <td>Nothing for these merchants, categories, subcategories or tags</td>
+                <td>None</td>
+            </tr>
+            <tr>
+                <td><code>max_findings</code></td>
+                <td>At most this many findings</td>
+                <td>12</td>
+            </tr>
+        </table>
+        <p><code>large_charge</code> takes one limit for everything (<code>large_charge: 500</code>) or the same names as budgets. The most specific limit wins: tag, then subcategory, category and <code>total</code>.</p>
+        <p>Set a check to <code>false</code> to turn it off, or <code>worth_a_look: false</code> to turn off the whole list.</p>
+        <h2 id="duplicate-check"><a href="#duplicate-check" class="anchor-link">#</a>Duplicate Check</h2>
+        <p><code>tally up</code> warns when the same date, amount and description appear in more than one file. This usually means two exports overlap and the spending is counted twice. Tally only warns; it doesn't remove anything. If the repeats are real, turn it off:</p>
+        <pre><code><span class="highlight">duplicate_check:</span> false</code></pre>
 
         <h2 id="travel"><a href="#travel" class="anchor-link">#</a>Travel Tracking</h2>
         <p>To track travel expenses, use a <code>Travel</code> category in your merchant rules:</p>
