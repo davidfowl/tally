@@ -593,7 +593,7 @@ def _write_budget_project(tmp_path, extra_settings='', second_export=False):
 
 def run_tally(*args):
     return subprocess.run(['uv', 'run', 'tally', *args],
-                          capture_output=True, text=True, cwd=REPO_ROOT)
+                          capture_output=True, text=True, encoding="utf-8", cwd=REPO_ROOT)
 
 
 class TestCliIntegration:
@@ -832,7 +832,7 @@ budgets:
   Travel:
     amount: 6000
     period: yearly
-''')
+''', encoding='utf-8')
         (root / 'config/merchants.rules').write_text('''[Delta]
 match: contains("DELTA")
 category: Travel
