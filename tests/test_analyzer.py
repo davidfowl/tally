@@ -3510,6 +3510,14 @@ class TestRecurrenceClassification:
         assert merchant['recurrence'] == 'annual'
         assert merchant['recurring_monthly_cost'] == pytest.approx(((1200.0 + 1180.0) / 2) / 12, rel=1e-3)
 
+    @pytest.mark.parametrize('months_apart,expected', [
+        (9, None), (10, 'annual'), (12, 'annual'), (14, 'annual'), (15, None)])
+    def test_annual_bills_may_drift_by_two_months(self, months_apart, expected):
+        txns = [self._txn('Anchor', 5.0, 2025 + i // 12, i % 12 + 1, 1) for i in range(20)]
+        txns.append(self._txn('License', 1200.0, 2025, 1, 14))
+        txns.append(self._txn('License', 1200.0, 2025 + months_apart // 12, months_apart % 12 + 1, 14))
+        assert self._merchant(analyze_transactions(txns), 'License')['recurrence'] == expected
+
     def test_annual_cost_sums_charges_in_the_same_month(self):
         """Two $600 charges every January cost $1,200 a year, not $600."""
         txns = [self._txn('Span Anchor', 5.0, 2025 + i // 12, i % 12 + 1, 1) for i in range(24)]
@@ -3535,3 +3543,39 @@ class TestRecurrenceClassification:
         merchant = self._merchant(analyze_transactions(txns), 'Rideshare')
 
         assert merchant['recurrence'] != 'annual'
+
+
+class TestCompareReportsWithRepeatedNames:
+    """A merchant name appears once per category, so names alone can't identify entries."""
+
+    @staticmethod
+    def compare(prev, curr):
+        from tally.analyzer import compare_reports, has_changes
+        entries = lambda rows: {'merchants': [
+            {'name': 'Costco', 'category': c, 'subcategory': '', 'total': t, 'tags': list(tags)}
+            for c, t, tags in rows]}
+        diff = compare_reports(entries(prev), entries(curr))
+        return diff, has_changes(diff)
+
+    def test_reordering_is_not_a_change(self):
+        """Entries are sorted by amount, so a new purchase can swap them."""
+        food, auto = ('Food', 50, ''), ('Auto', 200, '')
+        assert not self.compare([auto, food], [food, auto])[1]
+
+    def test_recategorizing_one_entry(self):
+        diff, _ = self.compare([('Auto', 200, ''), ('Food', 50, '')], [('Auto', 200, ''), ('Shopping', 50, '')])
+        change, = diff['category_changes']
+        assert (change['prev_category'], change['curr_category']) == ('Food', 'Shopping')
+        assert not diff['new_merchants'] and not diff['removed_merchants']
+
+    def test_adding_and_removing_one_entry(self):
+        one, two = [('Food', 50, '')], [('Food', 50, ''), ('Auto', 200, '')]
+        assert [m['category'] for m in self.compare(one, two)[0]['new_merchants']] == ['Auto']
+        assert [m['category'] for m in self.compare(two, one)[0]['removed_merchants']] == ['Auto']
+
+    def test_tag_change_on_either_entry(self):
+        for i in range(2):
+            prev = [('Food', 50, ''), ('Auto', 200, '')]
+            curr = list(prev)
+            curr[i] = (*prev[i][:2], 'x')
+            assert self.compare(prev, curr)[0]['tag_changes'] == [{'name': 'Costco', 'lost': [], 'gained': ['x']}]

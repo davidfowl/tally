@@ -148,7 +148,7 @@ def budget(tmp_path):
 
 
 def tally(*args):
-    return subprocess.run(['uv', 'run', 'tally', *map(str, args)], capture_output=True, text=True)
+    return subprocess.run(['uv', 'run', 'tally', *map(str, args)], capture_output=True, text=True, encoding='utf-8')
 
 
 class TestCommands:

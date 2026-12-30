@@ -30,7 +30,7 @@ def config(tmp_path_factory):
 
 def explain(config, *args):
     result = subprocess.run(['uv', 'run', 'tally', 'explain', *args, '--config', str(config)],
-                            capture_output=True, text=True)
+                            capture_output=True, text=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr
     assert 'Traceback' not in result.stderr
     return result.stdout
