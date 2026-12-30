@@ -881,6 +881,10 @@ createApp({
         let chartResizeDebounceHandle = null;
         let chartLayoutObserver = null;
         let suppressChartAnimationForResize = false;
+        const budgetsCollapsed = ref(false);
+        const anomaliesCollapsed = ref(false);
+        const duplicatesDismissed = ref(false);
+        const duplicatesExpanded = ref(false);
 
         // Chart refs
         const kpiGrid = ref(null);
@@ -957,6 +961,51 @@ createApp({
                 total += categorizeAmount(t.amount || 0, t.tags || []).spending;
             }
             return total;
+        }
+
+        // ---------- Review data (budgets, anomalies, duplicates) ----------
+        // Each of these is null unless the corresponding feature produced
+        // something, so the panels disappear entirely rather than rendering
+        // empty shells.
+        const budgetReport = computed(() => spendingData.value.budgets || null);
+        const budgetTargets = computed(() => (budgetReport.value && budgetReport.value.targets) || []);
+        const budgetProblems = computed(() => (budgetReport.value && budgetReport.value.problems) || []);
+        // A misspelled target has no spending, which must not count as "within budget".
+        const unmatchedBudgets = computed(() => new Set(budgetProblems.value.map(p => p.key)));
+        const budgetsChecked = computed(() =>
+            budgetTargets.value.filter(b => !unmatchedBudgets.value.has(b.key)).length);
+        const budgetsOverCount = computed(() => budgetTargets.value.filter(b => b.status === 'over').length);
+
+        const anomalyReport = computed(() => spendingData.value.anomalies || null);
+        const anomalyItems = computed(() => (anomalyReport.value && anomalyReport.value.items) || []);
+
+        const duplicateReport = computed(() => spendingData.value.duplicates || null);
+        const duplicateGroups = computed(() => (duplicateReport.value && duplicateReport.value.cross_file) || []);
+        const visibleDuplicates = computed(() =>
+            duplicatesExpanded.value ? duplicateGroups.value : duplicateGroups.value.slice(0, 5)
+        );
+
+        // Budget bar width is capped so a 300% overspend still renders a full
+        // bar rather than overflowing its container. Refunds can make it negative.
+        function budgetBarWidth(target) {
+            return Math.min(Math.max(target.pct_used || 0, 0), 100) + '%';
+        }
+
+        function budgetStatusLabel(target) {
+            if (unmatchedBudgets.value.has(target.key)) return 'No matching spending';
+            if (target.status === 'over') return 'Over budget';
+            if (target.status === 'near') return 'Close to limit';
+            return 'Within budget';
+        }
+
+        function budgetPeriodSuffix(target) {
+            return target.period === 'yearly' ? '/yr' : '/mo';
+        }
+
+        // A category_spike anomaly's subject is a category, not a merchant.
+        // Filtering it as a merchant would match nothing and blank the report.
+        function anomalyFilterType(item) {
+            return item.kind === 'category_spike' ? 'category' : 'merchant';
         }
 
         // Core filtering - returns sections with filtered merchants and transactions
@@ -2386,6 +2435,15 @@ createApp({
             if (rounded < 0) {
                 return '-' + formatted;
             }
+            return formatted;
+        }
+
+        // Currency with an explicit sign, used for budget variances where the
+        // direction matters as much as the magnitude.
+        function formatCurrencySigned(amount) {
+            const formatted = formatCurrency(Math.abs(amount || 0));
+            if (amount > 0) return '+' + formatted;
+            if (amount < 0) return '-' + formatted;
             return formatted;
         }
 
@@ -5391,6 +5449,7 @@ createApp({
             showAutocomplete, autocompleteIndex, isScrolled, isDarkTheme, chartsCollapsed,
             currentView, groupByMode, sortConfig, includeNegativeTotals, detailsCollapsed, allCollapsed, detailsSummary,
             chartPanels,
+            budgetsCollapsed, anomaliesCollapsed, duplicatesDismissed, duplicatesExpanded,
             // Refs
             kpiGrid, categoryTrendChart, cashFlowTrendChart, fixedVariableChart, volatilityChart,
             // Computed
@@ -5412,12 +5471,17 @@ createApp({
             investmentTotal,
             // Filtered view card
             filteredViewTotals,
+            // Review panels
+            budgetReport, budgetTargets, budgetProblems, budgetsOverCount, budgetsChecked,
+            anomalyReport, anomalyItems,
+            duplicateReport, duplicateGroups, visibleDuplicates,
+            budgetBarWidth, budgetStatusLabel, budgetPeriodSuffix, anomalyFilterType,
             // All transactions section
             groupedTransactions, expandedTransactions,
             // Methods
             addFilter, removeFilter, toggleIncludeFilter, isIncludeFilterActive, toggleFilterMode, clearFilters, addMonthFilter,
             toggleExpand, toggleSection, toggleSort, toggleAllSections, sortedMerchants,
-            formatCurrency, formatDate, formatMonthLabel, formatPct, filterTypeChar,
+            formatCurrency, formatCurrencySigned, formatDate, formatMonthLabel, formatPct, filterTypeChar,
             highlightDescription,
             onSearchInput, onSearchKeydown, selectAutocompleteItem,
             toggleTheme, toggleChartPanel, resetUiSettings

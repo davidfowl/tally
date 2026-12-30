@@ -137,13 +137,14 @@ def test_json_totals(budget):
         ('Payroll', 1, 1): 3000.0, ('Rent', 1, 1): 1500.0, ('Card Payment', 1, 1): 400.0,
         ('Whole Foods', 3, 2): 200.0, ('Spotify', 2, 2): 20.0, ('Blue Cup', 2, 2): 10.0,
         ('Mystery Shop', 1, 1): 7.25, ('REI', 1, 1): -50.0}
-    assert data['credits'] == [{'merchant': 'REI', 'category': 'Shopping', 'amount': 50.0}]
+    assert data['credits'] == [{'merchant': 'REI', 'category': 'Shopping', 'amount': 50.0},
+                               {'merchant': 'Whole Foods', 'category': 'Food', 'amount': 20.0}]
 
 
 def test_markdown_shows_the_same_totals(budget):
     out = lines(up(budget, '--format', 'markdown'))
     for line in ('| Income | +$3,000.00 |', '| Spending | -$1,757.25 |', '| Credits/Refunds | +$70.00 |',
-                 '| **Net Cash Flow** | **+$1,312.75** |', '| REI | Shopping | -$50.00 |',
+                 '| **Net Cash Flow** | **+$1,312.75** |', '| REI | Shopping | +$50.00 |', '| Whole Foods | Food | +$20.00 |',
                  '| Food | Grocery | $200.00 | 3.9% |', '**YTD Total:** $1,500.00'):
         assert line in out
 

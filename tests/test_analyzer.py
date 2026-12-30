@@ -1198,10 +1198,19 @@ class TestCurrencyFormatting:
         assert format_currency_decimal(1234.56, "{amount} zł") == "1,234.56 zł"
 
     def test_format_currency_negative(self):
-        """Test negative amount formatting."""
-        from tally.analyzer import format_currency
-        assert format_currency(-1234) == "$-1,234"
+        """Negative amounts put the sign before the currency symbol.
+
+        This matches formatCurrency() in spending_report.js, so the terminal
+        summary and the HTML report render the same value the same way.
+        """
+        from tally.analyzer import format_currency, format_currency_decimal
+        assert format_currency(-1234) == "-$1,234"
         assert format_currency(-1234, "{amount} zł") == "-1,234 zł"
+        assert format_currency(-1234, "€{amount}") == "-€1,234"
+        assert format_currency_decimal(-1234.56) == "-$1,234.56"
+        # Values that round to zero must not pick up a stray minus sign.
+        assert format_currency(-0.4) == "$0"
+        assert format_currency_decimal(-0.001) == "$0.00"
 
 
 class TestRegexDelimiter:
@@ -3603,7 +3612,7 @@ def test_supplemental_amounts_are_read_like_other_amounts(tmp_path, separator, t
 
 @pytest.mark.parametrize('amount,shown', [
     (2450.5, '$2,451'), (2451.5, '$2,452'), (0.5, '$1'), (0.49, '$0'), (-0.4, '$0'),
-    (-2450.5, '$-2,451'), (2450.4999999999995, '$2,451'), (5.98 / 12, '$0'), (2450.499, '$2,450'), (1234567.89, '$1,234,568')])
+    (-2450.5, '-$2,451'), (2450.4999999999995, '$2,451'), (5.98 / 12, '$0'), (2450.499, '$2,450'), (1234567.89, '$1,234,568')])
 def test_whole_amounts_round_halves_away_from_zero(amount, shown):
     from tally.report import format_currency
     assert format_currency(amount) == shown

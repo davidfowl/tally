@@ -58,6 +58,34 @@ merchants_file: config/merchants.rules
 # Create config/views.rules and uncomment:
 # views_file: config/views.rules
 
+# Budgets (optional) - monthly spending targets shown in the report.
+# Keys are a category, a Category/Subcategory, 'tag:<name>', or 'total'.
+# Run 'tally up --format summary' to see the category names in your data.
+# budgets:
+#   total: 5000              # all spending, per month
+#   Food: 800                # a whole category
+#   Food/Groceries: 500      # a subcategory
+#   tag:business: 400        # everything tagged 'business'
+#   Travel:                  # an annual pot instead of a monthly one
+#     amount: 6000
+#     period: yearly
+
+# Worth a Look (optional) - what to list as unusual in the latest month.
+# large_charge uses the same names as budgets. Set a check to false to turn it off.
+# worth_a_look:
+#   large_charge:
+#     total: 500             # list every purchase of 500 or more
+#     Food: 200              # a lower limit for one category
+#   price_increase:
+#     percent: 20
+#     amount: 5
+#   new_merchant: false
+#   ignore: [Amazon]         # merchants, categories or tag:<name>
+
+# Warn when the same transaction shows up in more than one file, which happens
+# when statement exports overlap. Set to false to silence the check.
+# duplicate_check: true
+
 # Home locations (auto-detected if not specified)
 # Transactions outside these locations are classified as travel
 # home_locations:
